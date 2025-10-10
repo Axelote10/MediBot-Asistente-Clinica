@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Gestión de Pacientes - Clínica Pediátrica</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles2.css') }}">
+</head>
+<body>
+
+  <div class="container">
+    <h1>Gestión de Pacientes</h1>
+
+    <!-- Botón para volver al formulario -->
+    <a href="{{ url_for('principal') }}" class="boton-link">← Volver al inicio</a>
+
+    <!-- Campo de búsqueda -->
+    <input type="text" id="buscar" placeholder="Buscar paciente por nombre..." />
+    
+    <!-- Tabla de pacientes -->
+    <table>
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>Correo</th>
+          <th>Fecha y Hora</th>
+          <th>Motivo</th>
+          <th>Estado</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-pacientes">
+        <!-- Aquí se cargan los pacientes desde JS -->
+      </tbody>
+    </table>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/pacientes.js') }}"></script>
+</body>
+</html>
