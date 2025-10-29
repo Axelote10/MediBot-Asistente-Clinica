@@ -1,24 +1,26 @@
+// ==================================================================
+// ** NUEVO: Variables para manejar el estado de la conversación **
+// ==================================================================
+let estadoConversacion = 'inicio'; // Puede ser 'inicio' o 'registrando'
+let datosCitaTemporal = {}; // Guarda los datos de la cita mientras se registra al paciente
+
 function guardarMensaje(mensaje_usuario, mensaje_bot) {
     fetch('http://127.0.0.1:5000/guardar-mensaje', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             mensaje_usuario: mensaje_usuario,
             respuesta_chatbot: mensaje_bot
         })
     })
     .then(response => response.json())
-    .then(data => {
-        console.log('Conversación guardada:', data);
-    })
-    .catch(error => {
-        console.error('Error al guardar conversación:', error);
-    });
+    .then(data => console.log('Conversación guardada:', data))
+    .catch(error => console.error('Error al guardar conversación:', error));
 }
 
-
+// ==================================================================
+// ** MODIFICADO: La función sendMessage ahora es más inteligente **
+// ==================================================================
 function sendMessage() {
     const userInput = document.getElementById('user-input');
     const message = userInput.value.trim();
@@ -28,63 +30,69 @@ function sendMessage() {
     addMessage(message, 'user');
     userInput.value = "";
 
-  // Intención: Agendar cita
-  if (message.toLowerCase().includes("agendar cita")) {
-    const fechaMatch = message.match(/\d{4}-\d{2}-\d{2}/);
-    const horaMatch = message.match(/\d{2}:\d{2}/);
-    const nombreMatch = message.match(/para\s(.+)$/i);
-    const correoMatch = message.match(/correo[:\s]+([^\s]+)/i);
-    const motivoMatch = message.match(/motivo[:\s]+(.+)/i);
-
-    if (fechaMatch && horaMatch && nombreMatch && correoMatch && motivoMatch) {
-        const nombrePaciente = nombreMatch[1].trim();
-        const correoPaciente = correoMatch[1].trim();
-        const motivo = motivoMatch[1].trim();
-        scheduleAppointment(fechaMatch[0], horaMatch[0], nombrePaciente, correoPaciente, motivo);
-        return;
-    } {
-        addMessage("Por favor proporciona la fecha, hora, nombre del paciente, correo asociado y el motivo de la consulta. Ejemplo: Agendar cita 2025-05-01 10:00 para Juan Pérez correo juan@example.com motivo: Revisión de alergias", 'bot');
-        return;
+    // ** LÓGICA NUEVA: Comprobar si estamos en medio de un registro **
+    if (estadoConversacion === 'registrando') {
+        const datosRegistro = message.split(',');
+        if (datosRegistro.length < 4) {
+            addMessage("Por favor, proporciona todos los datos en el orden correcto: Apellido, Fecha de Nacimiento (YYYY-MM-DD), Dirección y Teléfono, separados por comas. \n\n*Ejemplo: Carrillo Juárez, 2005-01-04, Rincón de los Sabinos #111, 8135093723*", 'bot');
+            return; // Esperamos a que el usuario corrija
+        }
+        // Si los datos son correctos, llamamos a la función para registrar y agendar
+        registrarYAgendar(datosRegistro);
+        return; // Detenemos aquí para no enviar a Gemini
     }
-}
 
-// Intención: Editar cita
-// Intención: Editar cita
-if (message.toLowerCase().includes("editar cita")) {
-    const id = message.match(/id\s?(\d+)/i);
-    const fecha = message.match(/\d{4}-\d{2}-\d{2}/);
-    const hora = message.match(/\d{2}:\d{2}/);
-    const nombreMatch = message.match(/para\s(.+?)\s+motivo[:]/i);
-    const motivoMatch = message.match(/motivo[:\s]+(.+?)\s+correo[:]/i);
-    const correoMatch = message.match(/correo[:\s]+([^\s]+)/i);
+    // --- Flujo normal de la conversación ---
+    
+    // Intención: Agendar cita
+    if (message.toLowerCase().includes("agendar cita")) {
+        const fechaMatch = message.match(/\d{4}-\d{2}-\d{2}/);
+        const horaMatch = message.match(/\d{2}:\d{2}/);
+        const nombreMatch = message.match(/para\s(.*)\s+correo/i); // Corregido para capturar mejor el nombre
+        const correoMatch = message.match(/correo[:\s]+([^\s]+)/i);
+        const motivoMatch = message.match(/motivo[:\s]+(.+)/i);
 
-    if (id && fecha && hora && nombreMatch && motivoMatch && correoMatch) {
-        const appointmentId = parseInt(id[1]);
-        const newDate = fecha[0];
-        const newTime = hora[0];
-        const nombrePaciente = nombreMatch[1].trim();
-        const motivo = motivoMatch[1].trim();
-        const correoPaciente = correoMatch[1].trim();
-
-        editAppointment(appointmentId, newDate, newTime, nombrePaciente, correoPaciente, motivo);
-        return;
-    } else {
-        addMessage("Por favor proporciona el ID, nueva fecha, hora, nombre, motivo y correo. Ejemplo: Editar cita id 14 2025-06-01 13:30 para Axel Yahir motivo: fiebre alta correo: axel@example.com", 'bot');
-        return;
+        if (fechaMatch && horaMatch && nombreMatch && correoMatch && motivoMatch) {
+            const nombrePaciente = nombreMatch[1].trim();
+            const correoPaciente = correoMatch[1].trim();
+            const motivo = motivoMatch[1].trim();
+            scheduleAppointment(fechaMatch[0], horaMatch[0], nombrePaciente, correoPaciente, motivo);
+            return;
+        } else {
+            addMessage("Por favor proporciona todos los datos con el formato correcto. \n\n*Ejemplo: Agendar cita 2025-05-01 10:00 para Juan Pérez correo juan@gmail.com motivo: Revisión general*", 'bot');
+            return;
+        }
     }
-}
 
-// Intención: Cancelar cita
-// Intención: Cancelar cita
-if (message.toLowerCase().includes("cancelar cita")) {
-    const id = message.match(/id\s?(\d+)/i);
-    if (id) {
-        cancelAppointment(parseInt(id[1]));
-        return;
+    // Intención: Editar cita
+    if (message.toLowerCase().includes("editar cita")) {
+        const idMatch = message.match(/id\s+(\d+)/i);
+        const fechaMatch = message.match(/\d{4}-\d{2}-\d{2}/);
+        const horaMatch = message.match(/\d{2}:\d{2}/);
+        const motivoMatch = message.match(/motivo[:\s]+(.+)/i);
+
+        if (idMatch && fechaMatch && horaMatch && motivoMatch) {
+            editAppointment(parseInt(idMatch[1]), fechaMatch[0], horaMatch[0], motivoMatch[1].trim());
+            return;
+        } else {
+            addMessage("Formato incorrecto. Ejemplo: Editar cita id 33 2025-06-01 15:00 motivo: seguimiento de fiebre", 'bot');
+            return;
+        }
     }
-}
+    
+    // Intención: Cancelar cita
+    if (message.toLowerCase().includes("cancelar cita")) {
+        const idMatch = message.match(/id\s+(\d+)/i);
+        if (idMatch) {
+            cancelAppointment(parseInt(idMatch[1]));
+            return;
+        } else {
+            addMessage("Formato incorrecto. Ejemplo: Cancelar cita id 33", 'bot');
+            return;
+        }
+    }
 
-
+    // Si no es una acción específica, se envía a Gemini
     fetch('/preguntar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -94,61 +102,21 @@ if (message.toLowerCase().includes("cancelar cita")) {
     .then(data => {
         const respuesta = data.respuesta;
         addMessage(respuesta, 'bot');
-        guardarMensaje(message, respuesta);  // si estás guardando la conversación
+        guardarMensaje(message, respuesta);
     })
     .catch(error => {
         console.error('Error al comunicarse con el backend:', error);
         addMessage("Hubo un error al contactar al servidor.", 'bot');
     });
-
 }
-
 
 function closeChat() {
-    window.location.href = "index.html"; // Cambia esto a la URL de tu página principal
-}
-// Función que devuelve respuestas del chatbot (simulación)
-function getBotResponse(userMessage) {
-    userMessage = userMessage.toLowerCase();
-
-    if (userMessage.includes("hola")) {
-        return "¡Hola! Soy Medibot, tu asistente virtual pediátrico. ¿En qué puedo ayudarte?";
-    } else if (userMessage.includes("cita")) {
-        return "Puedo ayudarte a agendar, modificar o cancelar una cita médica. ¿Qué deseas hacer?";
-    } else if (userMessage.includes("gracias")) {
-        return "¡De nada! Estoy aquí para ayudarte.";
-    } else {
-        return "Lo siento, no entiendo tu consulta. ¿Podrías reformularla?";
-    }
+    window.location.href = "/"; 
 }
 
-// Función para mostrar la respuesta del bot
-function botResponse(userInput) {
-    let response = '';
-    
-    // Respuestas básicas de ejemplo
-    if (userInput.toLowerCase().includes('agendar cita')) {
-        response = '¿Cuándo te gustaría agendar la cita? Por favor, dime la fecha y hora.';
-    } else if (userInput.toLowerCase().includes('editar cita')) {
-        response = '¿Qué detalles te gustaría cambiar de tu cita?';
-    } else if (userInput.toLowerCase().includes('cancelar cita')) {
-        response = '¿Cuál es la cita que te gustaría cancelar? Por favor, proporciona los detalles.';
-    } else if (userInput.toLowerCase().includes('hola')) {
-        response = '¡Hola! ¿En qué puedo ayudarte hoy?';
-    } else {
-        response = 'Lo siento, no entendí tu mensaje. ¿Puedes reformularlo?';
-    }
-
-    addMessage(response, 'bot');
-}
-
-// Función para mostrar/ocultar el indicador de carga
-function showLoading(isLoading) {
-    const loading = document.getElementById('loading');
-    loading.style.display = isLoading ? 'block' : 'none';
-}
-
-// Función para agendar una cita, conectándose al backend (ejemplo)
+// ==================================================================
+// ** MODIFICADO: La función scheduleAppointment ahora cambia el estado **
+// ==================================================================
 function scheduleAppointment(date, time, nombrePaciente, correoPaciente, motivo) {
     const appointmentData = {
         date: date,
@@ -161,77 +129,130 @@ function scheduleAppointment(date, time, nombrePaciente, correoPaciente, motivo)
 
     fetch('http://127.0.0.1:5000/agendar-cita', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(appointmentData),
     })
     .then(response => response.json())
     .then(data => {
-        if (data.error) {
+        if (data.accion_requerida === 'registrar_paciente') {
+            addMessage("Veo que eres un paciente nuevo. Para continuar, por favor, proporciona los siguientes datos en este orden y separados por comas: Apellido, Fecha de Nacimiento (YYYY-MM-DD), Dirección, Teléfono.                                   \n\nEjemplo: Carrillo Juárez, 2005-01-04, Rincón de los Sabinos #111, 8135093723", 'bot');
+            // ** CAMBIO CLAVE: Guardamos el estado y los datos **
+            estadoConversacion = 'registrando';
+            datosCitaTemporal = appointmentData;
+        } else if (data.error) {
             addMessage(`❌ No se pudo agendar: ${data.error}`, 'bot');
         } else {
-            addMessage(`✅ Cita agendada para el ${data.date} a las ${data.time}. ID: ${data.id_cita}`, 'bot');
+            addMessage(`✅ Cita agendada exitosamente. ID de Cita: ${data.id_cita}`, 'bot');
         }
     })
     .catch(error => {
-        addMessage('❌ Error al conectar con el servidor.', 'bot');
+        addMessage('❌ Error de conexión al intentar agendar la cita.', 'bot');
         console.error('Error:', error);
     });
 }
 
-
-
-// Función para editar una cita, conectándose al backend (ejemplo)
-function editAppointment(appointmentId, newDate, newTime, nombrePaciente, correoPaciente, motivo) {
-    const updatedData = {
-        appointmentId,
-        newDate,
-        newTime,
-        newMotivo: motivo,
-        nombre_paciente: nombrePaciente,
-        correo_paciente: correoPaciente
+// ==================================================================
+// ** NUEVO: Función para registrar al paciente y luego agendar la cita **
+// ==================================================================
+function registrarYAgendar(datosRegistro) {
+    const nombreCompleto = datosCitaTemporal.nombre_paciente;
+    const partesNombre = nombreCompleto.split(' ');
+    const nombre = partesNombre[0];
+    
+    const nuevoPaciente = {
+        nombre: nombre,
+        apellido: datosRegistro[0].trim(),
+        correo: datosCitaTemporal.correo_paciente,
+        fecha_nacimiento: datosRegistro[1].trim(),
+        direccion: datosRegistro[2].trim(),
+        telefono: datosRegistro[3].trim()
     };
 
-    fetch('http://127.0.0.1:5000/editar-cita', {
+    // 1. Llamada para registrar al nuevo paciente
+    fetch('http://127.0.0.1:5000/api/registrar-paciente', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nuevoPaciente)
+    })
+    .then(response => response.json())
+    .then(dataRegistro => {
+        if (dataRegistro.error) {
+            addMessage(`❌ Error en el registro: ${dataRegistro.error}`, 'bot');
+            estadoConversacion = 'inicio'; // Reseteamos el estado
+            return;
+        }
+
+        addMessage(`✅ ¡Registro exitoso! Ahora procesando tu cita...`, 'bot');
+        
+        // 2. Si el registro fue exitoso, volvemos a llamar a scheduleAppointment.
+        // Como el paciente ya existe, esta vez agendará la cita directamente.
+        scheduleAppointment(
+            datosCitaTemporal.date,
+            datosCitaTemporal.time,
+            datosCitaTemporal.nombre_paciente,
+            datosCitaTemporal.correo_paciente,
+            datosCitaTemporal.motivo
+        );
+
+        // Reseteamos el estado para la próxima conversación
+        estadoConversacion = 'inicio';
+        datosCitaTemporal = {};
+    })
+    .catch(error => {
+        addMessage('❌ Hubo un error de conexión durante el registro.', 'bot');
+        estadoConversacion = 'inicio';
+    });
+}
+
+// ------------------------------------------------------------------
+// 🟢 FUNCIONES DE EDICIÓN Y CANCELACIÓN CORREGIDAS Y SIMPLIFICADAS
+// ------------------------------------------------------------------
+
+function editAppointment(appointmentId, newDate, newTime, newMotivo) {
+    const updatedData = {
+        fecha_cita: newDate,
+        hora_cita: newTime,
+        motivo: newMotivo
+    };
+
+    fetch(`http://127.0.0.1:5000/api/cita/${appointmentId}`, { // 🟢 Usa la nueva ruta RESTful
         method: 'PUT',
-        headers: {
-            'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updatedData),
     })
     .then(response => response.json())
     .then(data => {
-        if (data.newDate && data.newTime) {
-            addMessage(`✅ Tu cita ha sido actualizada para el ${data.newDate} a las ${data.newTime}.`, 'bot');
-        } else if (data.error) {
-            addMessage(`❌ Error: ${data.error}`, 'bot');
+        if (data.error) {
+            addMessage(`❌ Error al editar: ${data.error}`, 'bot');
         } else {
-            addMessage('❌ Hubo un error al actualizar tu cita.', 'bot');
+            addMessage(`✅ Tu cita ha sido actualizada para el ${data.newDate} a las ${data.newTime}.`, 'bot');
         }
     })
     .catch(error => {
-        addMessage('❌ Error al conectar con el servidor.', 'bot');
+        addMessage('❌ Error de conexión al actualizar la cita.', 'bot');
         console.error('Error:', error);
     });
 }
 
-
-
 // Función para cancelar una cita, conectándose al backend (ejemplo)
 function cancelAppointment(appointmentId) {
-    fetch(`http://127.0.0.1:5000/cancelar-cita/${appointmentId}`, {
+    fetch(`http://127.0.0.1:5000/api/cita/${appointmentId}`, { // 🟢 Usa la nueva ruta RESTful
         method: 'DELETE',
     })
     .then(response => response.json())
     .then(data => {
-        addMessage('Tu cita ha sido cancelada exitosamente.', 'bot');
+        if (data.error) {
+            addMessage(`❌ Error al cancelar: ${data.error}`, 'bot');
+        } else {
+            addMessage('✅ Tu cita ha sido cancelada exitosamente.', 'bot');
+        }
     })
     .catch(error => {
-        addMessage('Hubo un error al cancelar tu cita. Intenta nuevamente.', 'bot');
+        addMessage('❌ Error de conexión al cancelar la cita.', 'bot');
         console.error('Error:', error);
     });
 }
+
 // Función para agregar mensajes al chat
 /**function addMessage(message, sender) {
     const chatBox = document.getElementById('chat-box');
@@ -256,22 +277,35 @@ function cancelAppointment(appointmentId) {
 }*/
 // Función para mostrar la respuesta del bot
 
+
+
+
+// EN SCRIPT.JS - REEMPLAZA TU BLOQUE DOMContentLoaded CON ESTE
+
 document.addEventListener("DOMContentLoaded", () => {
+    // 1. Lógica que ya tenías:
     showCurrentDate();
-
-    // Escuchar clic en el botón Enviar
     document.getElementById("send-button").addEventListener("click", sendMessage);
-
-    // Escuchar tecla Enter en el input
     document.getElementById("user-input").addEventListener("keypress", function (e) {
         if (e.key === "Enter") {
             sendMessage();
         }
     });
+
+    // 2. Lógica que movimos desde el HTML:
+    //    Esto se encarga de iniciar el chat si vienes desde la página principal.
+    const urlParams = new URLSearchParams(window.location.search);
+    const pregunta = urlParams.get('pregunta');
+    
+    if (pregunta) {
+        const preguntaDecodificada = decodeURIComponent(pregunta);
+        const userInput = document.getElementById('user-input');
+        
+        userInput.value = preguntaDecodificada; // Ponemos la pregunta en el input
+        sendMessage(); // Enviamos el mensaje para iniciar la conversación
+    }
 });
 
-
-// Función para mostrar la fecha actual al inicio del chat
 function showCurrentDate() {
     const chatBox = document.getElementById('chat-box');
     const dateDiv = document.createElement('div');
@@ -289,6 +323,7 @@ function showCurrentDate() {
     dateDiv.textContent = "Chat iniciado el " + now.toLocaleDateString('es-ES', options);
     chatBox.appendChild(dateDiv);
 }
+
 
 function getTimeAgo(time) {
     const now = new Date();
@@ -332,7 +367,26 @@ function addMessage(message, sender) {
     // Crear la burbuja de mensaje
     const bubbleDiv = document.createElement('div');
     bubbleDiv.classList.add('bubble');
-    bubbleDiv.textContent = message;
+    
+    // ******************************************************
+    // *** CÓDIGO MODIFICADO PARA RESTAURAR MARKDOWN ***
+    // ******************************************************
+    if (sender === 'bot') {
+        // Usamos marked.parse() para convertir *negritas* y **listas** a HTML.
+        // Y usamos .innerHTML para que el navegador lo muestre como HTML.
+        try {
+            // marked.js también maneja saltos de línea y listas, lo que da estructura
+            bubbleDiv.innerHTML = marked.parse(message); 
+        } catch (e) {
+             // En caso de fallo de marked, al menos muestra el texto plano
+            bubbleDiv.textContent = message;
+            console.error("Error al parsear Markdown con marked.js:", e);
+        }
+    } else {
+        // Los mensajes del usuario se muestran como texto plano.
+        bubbleDiv.textContent = message;
+    }
+    // ******************************************************
 
     contentDiv.appendChild(bubbleDiv);
 

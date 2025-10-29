@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Alta/Gestión de Usuarios - Clínica Pediátrica</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles2.css') }}">
+</head>
+<body>
+
+    <div class="layout-container">
+
+        <div class="barra-lateral">
+            <a href="{{ url_for('gestion_citas') }}" class="boton-link">Gestión de Citas</a>
+            <a href="{{ url_for('gestión_pacientes') }}" class="boton-link">Gestión de Pacientes</a>
+            <a href="{{ url_for('gestion_medicos') }}" class="boton-link">Gestión de Médicos</a>
+             </div>
+
+        <div class="contenido-principal container">
+            <h1>Alta de Usuarios</h1>
+
+            <a href="{{ url_for('principal') }}" class="boton-link">← Volver al Inicio</a>
+
+            <form id="formulario-usuario">
+                <h2>Datos Comunes</h2>
+                
+                <label for="nombre">Nombre:</label>
+                <input type="text" id="nombre" required />
+
+                <label for="correo">Correo Electrónico:</label>
+                <input type="email" id="correo" required />
+
+                <label for="contraseña">Contraseña:</label>
+                <input type="password" id="contraseña" required />
+
+                <label for="telefono">Teléfono:</label>
+                <input type="tel" id="telefono" />
+
+                <label for="rol">Rol:</label>
+                <select id="rol" required>
+                    <option value="">Seleccione un rol</option>
+                    <option value="Paciente">Paciente</option>
+                    <option value="Médico">Médico</option>
+                    <option value="Administrador">Administrador</option>
+                </select>
+
+                <div id="campos-paciente" style="display: none; margin-top: 20px; border-top: 1px solid #ccc; padding-top: 15px;">
+                    <h3>Datos del Paciente</h3>
+                    <label for="apellido">Apellido:</label>
+                    <input type="text" id="apellido" />
+
+                    <label for="fecha_nacimiento">Fecha de Nacimiento:</label>
+                    <input type="date" id="fecha_nacimiento" />
+
+                    <label for="direccion">Dirección:</label>
+                    <textarea id="direccion"></textarea>
+                </div>
+
+                <div id="campos-medico" style="display: none; margin-top: 20px; border-top: 1px solid #ccc; padding-top: 15px;">
+                    <h3>Datos del Médico</h3>
+                    <label for="especialidad">Especialidad:</label>
+                    <input type="text" id="especialidad" />
+
+                    <label for="apellido_medico">Apellido:</label>
+                    <input type="text" id="apellido_medico" />
+
+                    <label for="horario_disponible">Horario Disponible:</label>
+                    <textarea id="horario_disponible" placeholder="Ej: Lunes a Viernes 9:00-17:00"></textarea>
+                    
+                     </div>
+
+                <button type="submit">Guardar Usuario</button>
+            </form>
+            <p id="mensaje" style="margin-top: 15px; font-weight: bold;"></p>
+            
+        </div> </div> <script src="{{ url_for('static', filename='js/altausuarios.js') }}"></script> 
+</body>
+</html>

@@ -108,3 +108,96 @@ th, td {
   margin-top: 10px;
   background-color: #ccc;
 }
+
+/* Contenedor principal para el layout */
+.layout-container {
+  display: flex; /* Activa Flexbox */
+  padding: 20px; /* Espacio alrededor */
+  gap: 30px; /* Espacio entre la barra lateral y el contenido */
+  align-items: flex-start; /* Alinea items arriba si tienen alturas distintas */
+}
+
+/* Barra lateral izquierda */
+.barra-lateral {
+  flex: 0 0 220px; /* Ancho fijo de 220px (ajusta si lo necesitas más ancho o estrecho) */
+  display: flex;
+  flex-direction: column; /* Botones en columna */
+  gap: 28px; /* Espacio vertical entre botones */
+  padding-top: 140px; /* Ajusta este valor (ej: 30px, 70px) hasta que te guste */
+}
+
+/* Estilo de los botones en la barra lateral */
+.barra-lateral .boton-link {
+  display: block; /* Asegura que ocupen todo el ancho */
+  width: 100%;
+  text-align: center;
+  padding: 10px 15px; /* Ajusta el padding si quieres */
+  box-sizing: border-box; /* Importante para que el padding no aumente el ancho */
+  /* Puedes añadir más estilos si quieres (bordes, colores, etc.) */
+}
+
+/* Contenido principal a la derecha */
+.contenido-principal {
+  flex: 2; /* Ocupa el resto del espacio disponible */
+  /* Los estilos que ya tenías en .container se mantienen */
+  max-width: none; /* Quitamos el max-width si .container lo tenía para que use todo el espacio */
+}
+
+/* Controles superiores (búsqueda) */
+.controles-superiores {
+  margin-bottom: 20px; /* Espacio antes de la tabla */
+}
+
+/* Ajuste opcional para la tabla (si se ve muy ancha) */
+/* table {
+  width: 100%; 
+  table-layout: fixed; 
+} */
+
+/* EN styles2.css */
+
+/* Aplica Grid Layout a las secciones de campos específicos */
+#campos-paciente,
+#campos-medico {
+  display: grid;                  /* Activa CSS Grid */
+  grid-template-columns: auto 1fr; /* Columna 1 (labels): ancho automático. Columna 2 (campos): ocupa el resto */
+  gap: 40px 15px;               /* Espacio vertical (10px) y horizontal (15px) entre celdas */
+  align-items: baseline;        /* Alinea el texto de labels y campos por la base */
+  margin-top: 20px;             /* Mantiene el margen superior */
+  border-top: 1px solid #ccc;   /* Mantiene el borde superior */
+  padding-top: 15px;            /* Mantiene el padding superior */
+}
+
+/* Asegura que los H3 ocupen ambas columnas */
+#campos-paciente h3,
+#campos-medico h3 {
+  margin-top: 0; /* Elimina el margen superior del H3 */
+  grid-column: 1 / -1; /* El H3 abarca desde la primera hasta la última columna */
+  margin-bottom: 10px; /* Espacio debajo del título de la sección */
+}
+
+/* Estilos para los labels (columna 1) */
+#campos-paciente label,
+#campos-medico label {
+  grid-column: 1;      /* Ubica los labels en la primera columna */
+  text-align: right;   /* Alinea el texto del label a la derecha (opcional) */
+  padding-right: 5px; /* Pequeño espacio entre label y campo */
+}
+
+/* Estilos para los inputs y textareas (columna 2) */
+#campos-paciente input,
+#campos-paciente textarea,
+#campos-medico input,
+#campos-medico textarea {
+  margin-bottom: 15px;
+  grid-column: 2;      /* Ubica los campos en la segunda columna */
+  width: 100%;         /* Hace que ocupen todo el ancho de la columna 2 */
+  box-sizing: border-box; /* Incluye padding/border en el width */
+}
+
+/* Ajuste específico para textareas si necesitas controlar altura */
+#campos-paciente textarea,
+#campos-medico textarea {
+   min-height: 60px; /* O usa rows="3" en el HTML */
+   resize: vertical; /* Permite redimensionar solo verticalmente (opcional) */
+}

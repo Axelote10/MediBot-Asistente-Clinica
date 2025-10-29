@@ -1,7 +1,10 @@
 #Instalar la librería pip install google-generativeai
+#pip install mysql-connector-pythonfrom flask import Flask, jsonify, request
+from flask import Flask, request, jsonify, render_template, redirect, url_for, session
+from flask_cors import CORS
+import mysql.connector
 
 #FUNCIÓN DE NOTIFICACIONES A TRÁVES DE GMAIL
-
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -26,12 +29,7 @@ def enviar_correo_gmail(destinatario, asunto, mensaje_html):
     except Exception as e:
         print("❌ Error al enviar correo:", e)
 
-
-#pip install mysql-connector-pythonfrom flask import Flask, jsonify, request
-from flask import Flask, request, jsonify
-from flask_cors import CORS
-import mysql.connector
-
+#Conexión con la base de datos MYSQL
 app = Flask(__name__)
 CORS(app)  # Permite solicitudes desde el frontend
 app.secret_key = 'clave-secreta-super-segura'
@@ -39,13 +37,12 @@ app.secret_key = 'clave-secreta-super-segura'
 # Configuración de conexión a la base de datos
 db_config = {
     'host': 'localhost',
-    'user': 'root',  # Cambia si usas otro usuario
-    'password': 'root',  # Cambia si tu contraseña es distinta
+    'user': 'root',  # Cambiar si usamos otro usuario
+    'password': 'root',  # Cambiae si las contraseñas son distintas
     'database': 'asistentevirtual'
 }
 
-from flask import Flask, request, jsonify, render_template, redirect, url_for, session
-
+#RUTA QUE FUNCIONA PARA EL LOGIN, EL CUAL NOS DARÁ ACCESO A LAS PANTALLAS DE GESTIÓN Y ADMINISTRACIÓN (SOLO ACCESIBLE PARA ROLES MÉDICO/ADMINISTRADOR)
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
@@ -67,7 +64,7 @@ def login():
                 session['user_id'] = usuario['id_usuario']
                 session['nombre'] = usuario['nombre']
                 session['rol'] = usuario['rol']
-                return redirect(url_for('gestion_pacientes'))  # ✅ Asegúrate de que exista esta ruta
+                return redirect(url_for('gestion_citas'))  # ✅ Asegúrate de que exista esta ruta
             else:
                 return render_template('login.html', error='Credenciales inválidas')
 
@@ -80,20 +77,131 @@ def login():
 
     return render_template('login.html')
 
+#Ruta para de la página principal o INDEX del sistema en general
+@app.route('/')
+def principal():
+    return render_template('Principal.html')
 
+#Ruta para la Gestión-PACIENTES (DESPÚES DEL LOGIN)
+@app.route('/gestión-pacientes')
+def gestión_pacientes():
+    return render_template('gestión-Pacientes.html')
 
+# Ruta para mostrar quienes somos
+@app.route('/quienes-somos')
+def quienes_somos():
+    return render_template('Quienes-somos.html')
+
+# Ruta para el chatbot
+@app.route('/chatbot')
+def chatbot():
+    return render_template('MediBot.html')
+
+#Ruta para la pantalla de Alta de Usuarios (DESPUÉS DEL LOGIN)
+@app.route('/alta-usuarios')
+def alta_usuarios():
+    return render_template('alta-usuarios.html')
 
 #Ruta para el GESTIÓN-PACIENTES (DESPÚES DEL LOGIN)
-@app.route('/Gestion-Pacientes')
-def gestion_pacientes():
-    return render_template('Gestión-Pacientes.html')
+@app.route('/gestion-citas')
+def gestion_citas():
+    return render_template('Gestión-Citas.html')
 
+#Ruta para la pantalla de GESTIÓN-MÉDICOS (DESPUÉS DEL LOGIN/VISTA ADMINISTRADOR)
+@app.route('/gestion-medicos')
+def gestion_medicos():
+    return render_template('Gestión-Médicos.html')
 
-#Ruta para conectar los pacientes y citas reales de la base de datos en el login empleados
+#Ruta para conectar y dar de alta usuarios con la base de datos en la pantalla de alta de Usuarios en Administración
+@app.route('/api/usuarios', methods= ['POST'])
+def crear_usuario():
+    data = request.get_json()
+    print("--- DATOS RECIBIDOS ---") # <-- AÑADE ESTO
+    print(data)                     # <-- AÑADE ESTO
+    print("-----------------------") # <-- AÑADE ESTO
+    # Datos comunes
+    nombre = data.get('nombre')
+    correo = data.get('correo')
+    contraseña = data.get('contraseña') # Considera hashear la contraseña
+    telefono = data.get('telefono')
+    rol = data.get('rol')
+
+    # Validación básica
+    if not all([nombre, correo, contraseña, rol]):
+        return jsonify({'error': 'Nombre, correo, contraseña y rol son obligatorios.'}), 400
+
+    conn = None
+    cursor = None
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor(dictionary=True)
+
+        # Verificar si el correo ya existe
+        cursor.execute("SELECT id_usuario FROM usuarios WHERE correo = %s", (correo,))
+        if cursor.fetchone():
+            return jsonify({'error': 'El correo electrónico ya está registrado.'}), 409
+
+        # 1. Insertar en la tabla 'usuarios'
+        cursor.execute(
+            "INSERT INTO usuarios (nombre, correo, contraseña, telefono, rol) VALUES (%s, %s, %s, %s, %s)",
+            (nombre, correo, contraseña, telefono, rol)
+        )
+        id_usuario_nuevo = cursor.lastrowid
+        conn.commit() # Commit después de la primera inserción es importante
+
+        # 2. Insertar en tabla específica según el rol
+        if rol == 'Paciente':
+            apellido = data.get('apellido')
+            fecha_nacimiento = data.get('fecha_nacimiento')
+            direccion = data.get('direccion')
+            if not all([apellido, fecha_nacimiento]):
+                 # Si falla aquí, el usuario ya se creó, podrías borrarlo o manejarlo
+                 conn.rollback() 
+                 return jsonify({'error': 'Apellido y fecha de nacimiento son obligatorios para pacientes.'}), 400
+            
+            cursor.execute(
+                "INSERT INTO pacientes (id_usuario, apellido, fecha_nacimiento, direccion, telefono) VALUES (%s, %s, %s, %s, %s)",
+                (id_usuario_nuevo, apellido, fecha_nacimiento, direccion, telefono) # Usamos el mismo teléfono o uno específico de paciente
+            )
+        elif rol == 'Médico':
+            apellido = data.get('apellido')
+            especialidad = data.get('especialidad')
+            horario_disponible = data.get('horario_disponible')
+            telefono = data.get('telefono')
+
+            #VALIDAR CAMPOS OBLIGATORIOS DEL MÉDICO
+            if not all([apellido, especialidad, horario_disponible]):
+                 conn.rollback()
+                 return jsonify({'error': 'El apellido, la especialidad y horario son obligatorios para médicos.'}), 400
+            
+            cursor.execute(
+                "INSERT INTO medicos (id_usuario, apellido, especialidad, horario_disponible, telefono) VALUES (%s, %s, %s, %s, %s)",
+                (id_usuario_nuevo, apellido, especialidad, horario_disponible, telefono)
+            )
+            
+        conn.commit() # Commit final después de la segunda inserción
+
+        return jsonify({
+            'mensaje': f'Usuario {rol} creado con éxito', 
+            'id_usuario': id_usuario_nuevo,
+            'rol': rol
+        }), 201 # 201 Created
+
+    except mysql.connector.Error as db_err:
+        if conn: conn.rollback()
+        return jsonify({'error': f'Error de base de datos: {db_err}'}), 500
+    except Exception as e:
+        if conn: conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if cursor: cursor.close()
+        if conn and conn.is_connected(): conn.close()
+
+#Ruta para conectar los pacientes y citas reales de la base de datos en la pantalla de gestión de citas
 from datetime import datetime, time, date, timedelta
 
-@app.route('/api/pacientes')
-def api_pacientes():
+@app.route('/api/citas')
+def api_citas():
     try:
         conn = mysql.connector.connect(**db_config)
         cursor = conn.cursor(dictionary=True)
@@ -103,6 +211,11 @@ def api_pacientes():
                 c.id_cita,
                 u.nombre AS nombre,
                 u.correo AS correo,
+                p.apellido AS apellido,
+                c.id_medico AS id_medico,       -- 🟢 Campo añadido
+                p.direccion AS direccion,       -- 🟢 Campo añadido
+                p.telefono AS telefono,         -- 🟢 Campo añadido
+                p.fecha_nacimiento AS fecha_nacimiento,
                 c.fecha AS fecha_cita,
                 c.hora AS hora_cita,
                 c.motivo AS motivo,
@@ -112,9 +225,9 @@ def api_pacientes():
             JOIN usuarios u ON p.id_usuario = u.id_usuario
             ORDER BY c.fecha DESC, c.hora DESC
         """)
-        resultados = cursor.fetchall()
+        citas = cursor.fetchall()
 
-        for row in resultados:
+        for row in citas:
             fecha = row['fecha_cita']
             hora = row['hora_cita']
 
@@ -129,7 +242,7 @@ def api_pacientes():
             else:
                 row['hora_cita'] = str(hora)
 
-        return jsonify(resultados)
+        return jsonify(citas)
 
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -137,159 +250,345 @@ def api_pacientes():
         cursor.close()
         conn.close()
 
-@app.route('/api/cita/<int:id_cita>', methods=['PUT'])
-def actualizar_cita(id_cita):
-    data = request.get_json()
-    nombre = data.get('nombre')
-    correo = data.get('correo')
-    fecha = data.get('fecha_cita')
-    hora = data.get('hora_cita')
-    motivo = data.get('motivo')
-    estado = data.get('estado')
+
+# RUTA PARA MANEJAR SOLO LA CONEXIÓN ENTRE GESTIÓN DE PACIENTES Y LA DB
+
+@app.route('/api/pacientes', methods=['GET'])
+def api_pacientes():
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor(dictionary=True)
+
+        # Esta consulta devuelve un registro por PACIENTE, que es lo que necesitas
+        cursor.execute("""
+            SELECT 
+                u.id_usuario,
+                u.nombre,
+                u.correo,
+                p.id_paciente,
+                p.apellido,
+                p.fecha_nacimiento,
+                p.direccion,
+                p.telefono
+            FROM pacientes p
+            JOIN usuarios u ON p.id_usuario = u.id_usuario
+            ORDER BY u.nombre
+        """)
+        pacientes = cursor.fetchall()
+        
+        # Formatear la fecha para que siempre sea una cadena YYYY-MM-DD
+        for p in pacientes:
+            if p.get('fecha_nacimiento'):
+                p['fecha_nacimiento'] = p['fecha_nacimiento'].strftime('%Y-%m-%d')
+                
+        return jsonify(pacientes)
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        cursor.close()
+        conn.close()
+
+# SE AÑADIÓ UNA NUEVA FUNCIÓN Y RUTA PARA REGISTRAR/DAR DE ALTA PACIENTES EN CASO DE QUE SU CORREO NO
+# ESTE ASOCIADO CON NINGÚN PACIENTE
+
+@app.route('/api/registrar-paciente', methods=['POST'])
+def registrar_paciente():
+    datos = request.get_json()
+    
+    # Datos completos necesarios para un nuevo paciente
+    nombre = datos.get('nombre')
+    apellido = datos.get('apellido')
+    correo = datos.get('correo')
+    fecha_nacimiento = datos.get('fecha_nacimiento')
+    direccion = datos.get('direccion')
+    telefono = datos.get('telefono')
+
+    # Validación de datos esenciales
+    if not all([nombre, apellido, correo, fecha_nacimiento]):
+        return jsonify({'error': 'Nombre, apellido, correo y fecha de nacimiento son obligatorios.'}), 400
 
     try:
         conn = mysql.connector.connect(**db_config)
         cursor = conn.cursor(dictionary=True)
 
+        # Verificar si el correo ya existe
+        cursor.execute("SELECT id_usuario FROM usuarios WHERE correo = %s", (correo,))
+        if cursor.fetchone():
+            return jsonify({'error': 'El correo electrónico ya está registrado.'}), 409
+
+        # 1. Insertar en la tabla 'usuarios'
+        cursor.execute(
+            "INSERT INTO usuarios (nombre, correo, contraseña, rol) VALUES (%s, %s, %s, 'Paciente')",
+            (nombre, correo, 'paciente123') # Puedes usar una contraseña temporal
+        )
+        id_usuario_nuevo = cursor.lastrowid
+
+        # 2. Insertar en la tabla 'pacientes'
+        cursor.execute(
+            """INSERT INTO pacientes (id_usuario, apellido, fecha_nacimiento, direccion, telefono) 
+               VALUES (%s, %s, %s, %s, %s)""",
+            (id_usuario_nuevo, apellido, fecha_nacimiento, direccion, telefono)
+        )
+        conn.commit()
+
+        # Devolver el ID del nuevo paciente para poder agendar la cita inmediatamente
+        cursor.execute("SELECT id_paciente FROM pacientes WHERE id_usuario = %s", (id_usuario_nuevo,))
+        nuevo_paciente = cursor.fetchone()
+
+        return jsonify({
+            'mensaje': 'Paciente registrado con éxito.', 
+            'id_paciente': nuevo_paciente['id_paciente']
+        }), 201
+
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        cursor.close()
+        conn.close()
+
+#RUTA DE EDICIÓN DE PACIENTES EN LA PANTALLA DE GESTIÓN DE PACIENTES
+# EN app.py - REEMPLAZA TU FUNCIÓN actualizar_paciente CON ESTA
+
+@app.route('/api/paciente/<int:id_usuario>', methods=['PUT'])
+def actualizar_paciente(id_usuario):
+    data = request.get_json()
+    nombre = data.get('nombre')
+    apellido = data.get('apellido')
+    fecha_nacimiento = data.get('fecha_nacimiento')
+    direccion = data.get('direccion')
+    telefono = data.get('telefono')
+    
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor()
+        
+        # 1. Actualizar tabla USUARIOS
+        # 🟢 CORRECCIÓN: Pasar ambos parámetros (nombre, id_usuario) en la tupla
+        cursor.execute("UPDATE usuarios SET nombre = %s WHERE id_usuario = %s", (nombre, id_usuario))
+        
+        # 2. Actualizar tabla PACIENTES
         cursor.execute("""
-            SELECT p.id_paciente, u.id_usuario
+            UPDATE pacientes 
+            SET apellido = %s, fecha_nacimiento = %s, direccion = %s, telefono = %s 
+            WHERE id_usuario = %s
+        """, (apellido, fecha_nacimiento, direccion, telefono, id_usuario))
+
+        conn.commit()
+        return jsonify({'message': 'Paciente actualizado correctamente'}), 200
+
+    except Exception as e:
+        # 🟢 BUENA PRÁCTICA: Añadir rollback para deshacer cambios si algo falla
+        if 'conn' in locals() and conn.is_connected():
+            conn.rollback() 
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if 'cursor' in locals() and cursor:
+            cursor.close()
+        if 'conn' in locals() and conn.is_connected():
+            conn.close()
+
+#RUTA DE ELIMINACIÓN DE PACIENTES EN LA PANTALLA DE GESTIÓN DE PACIENTES
+# EN app.py - Función eliminar_paciente (DELETE)
+@app.route('/api/paciente/<int:id_usuario>', methods=['DELETE'])
+def eliminar_paciente(id_usuario):
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor()
+        
+        # 1. Obtener id_paciente
+        cursor.execute("SELECT id_paciente FROM pacientes WHERE id_usuario = %s", (id_usuario,))
+        resultado_paciente = cursor.fetchone()
+        
+        if not resultado_paciente:
+             # Si no encuentra el paciente, devuelve un 404 claro
+             return jsonify({'error': 'Paciente no encontrado para el ID proporcionado.'}), 404
+
+        id_paciente = resultado_paciente[0]
+
+        # 2. Eliminar citas asociadas
+        cursor.execute("DELETE FROM citas WHERE id_paciente = %s", (id_paciente,))
+        
+        # 3. Eliminar de la tabla pacientes
+        cursor.execute("DELETE FROM pacientes WHERE id_usuario = %s", (id_usuario,))
+        
+        # 4. Eliminar de la tabla usuarios
+        cursor.execute("DELETE FROM usuarios WHERE id_usuario = %s", (id_usuario,))
+        
+        conn.commit()
+        return jsonify({'message': 'Paciente y todos sus registros eliminados correctamente'}), 200
+
+    except Exception as e:
+        conn.rollback() 
+        return jsonify({'error': f'Error al eliminar en la DB: {str(e)}'}), 500
+
+#Ruta para la GESTIÓN-MÉDICOS (DESPUÉS DEL LOGIN/VISTA ADMINISTRADOR)
+# Ruta para Obtener la Lista de Médicos (GET)
+@app.route('/api/medicos', methods=['GET'])
+def api_medicos():
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor(dictionary=True)
+
+        # Seleccionar datos del usuario y del médico, filtrando por rol
+        cursor.execute("""
+            SELECT 
+                u.id_usuario,
+                u.nombre,
+                u.correo, 
+                m.apellido,
+                m.especialidad,
+                m.horario_disponible,
+                m.telefono
+            FROM medicos m
+            JOIN usuarios u ON m.id_usuario = u.id_usuario
+            WHERE u.rol = 'Médico'
+            ORDER BY u.nombre, m.apellido
+        """)
+        medicos = cursor.fetchall()
+        
+        return jsonify(medicos)
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if 'cursor' in locals() and cursor:
+            cursor.close()
+        if 'conn' in locals() and conn.is_connected():
+            conn.close()
+
+#RUTA que recibirá los datos actualizados desde tu gestion_medicos.js y actualizará las tablas usuarios y medicos. 
+#Ruta para Editar un Médico (PUT) en la pantalla de GESTIÓN DE MÉDICOS (DESPUÉS DEL LOGIN/VISTA ADMINISTRADOR)
+
+@app.route('/api/medico/<int:id_usuario>', methods=['PUT'])
+def actualizar_medico(id_usuario):
+    data = request.get_json()
+    nombre = data.get('nombre') # De la tabla usuarios
+    apellido = data.get('apellido') # De la tabla medicos
+    especialidad = data.get('especialidad')
+    horario_disponible = data.get('horario_disponible')
+    telefono = data.get('telefono')
+
+    # Validación básica
+    if not all([nombre, apellido, especialidad, horario_disponible]):
+        return jsonify({'error': 'Nombre, apellido, especialidad y horario son obligatorios.'}), 400
+
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor()
+
+        # 1. Actualizar tabla usuarios (solo nombre)
+        cursor.execute("UPDATE usuarios SET nombre = %s WHERE id_usuario = %s AND rol = 'Médico'", 
+                       (nombre, id_usuario))
+        
+        # Verificar si se actualizó algo (asegura que el ID existe y es médico)
+        if cursor.rowcount == 0:
+            conn.rollback()
+            return jsonify({'error': 'Médico no encontrado o ID incorrecto.'}), 404
+
+        # 2. Actualizar tabla medicos
+        cursor.execute("""
+            UPDATE medicos 
+            SET apellido = %s, especialidad = %s, horario_disponible = %s, telefono = %s 
+            WHERE id_usuario = %s
+        """, (apellido, especialidad, horario_disponible, telefono, id_usuario))
+
+        conn.commit()
+        return jsonify({'message': 'Médico actualizado correctamente'}), 200
+
+    except Exception as e:
+        if 'conn' in locals() and conn.is_connected():
+            conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if 'cursor' in locals() and cursor:
+            cursor.close()
+        if 'conn' in locals() and conn.is_connected():
+            conn.close()
+
+# Ruta para Eliminar un Médico (DELETE) en la pantalla de GESTIÓN DE MÉDICOS (DESPUÉS DEL LOGIN/VISTA DE ADMINISTRADOR)
+# Ruta que eliminará el registro del médico. debido a la configuración ON DELETE CASCADE en la base de datos, al borrar el registro de la tabla usuarios, el registro correspondiente en medicos se borrará automáticamente.
+
+@app.route('/api/medico/<int:id_usuario>', methods=['DELETE'])
+def eliminar_medico(id_usuario):
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor()
+
+        # Intentar eliminar directamente de la tabla usuarios (la FK se encargará del resto)
+        # Aseguramos que solo se borren médicos
+        cursor.execute("DELETE FROM usuarios WHERE id_usuario = %s AND rol = 'Médico'", (id_usuario,))
+        
+        # Verificar si se eliminó algo
+        if cursor.rowcount == 0:
+            conn.rollback()
+            return jsonify({'error': 'Médico no encontrado o ID incorrecto.'}), 404
+
+        conn.commit()
+        return jsonify({'message': 'Médico eliminado correctamente'}), 200
+
+    except Exception as e:
+        if 'conn' in locals() and conn.is_connected():
+            conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if 'cursor' in locals() and cursor:
+            cursor.close()
+        if 'conn' in locals() and conn.is_connected():
+            conn.close()
+
+    
+#Ruta para editar y actualizar citas mediante MediBot al decirle que quieres editar citas en el CHATBOT
+@app.route('/api/cita/<int:id_cita>', methods=['PUT'])
+def actualizar_cita(id_cita):
+    data = request.get_json()
+    fecha = data.get('fecha_cita')
+    hora = data.get('hora_cita')
+    motivo = data.get('motivo')
+
+    if not all([fecha, hora, motivo]):
+        return jsonify({'error': 'Faltan datos para la actualización.'}), 400
+
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor(dictionary=True)
+
+        # 1. Obtener datos de la cita y del paciente para el correo
+        cursor.execute("""
+            SELECT u.nombre, p.apellido, u.correo, c.id_medico
             FROM citas c
             JOIN pacientes p ON c.id_paciente = p.id_paciente
             JOIN usuarios u ON p.id_usuario = u.id_usuario
             WHERE c.id_cita = %s
         """, (id_cita,))
-        resultado = cursor.fetchone()
+        cita_data = cursor.fetchone()
 
-        if not resultado:
-            return jsonify({'error': 'Cita no encontrada'}), 404
+        if not cita_data:
+            return jsonify({'error': 'La cita con el ID proporcionado no existe.'}), 404
 
-        id_usuario = resultado['id_usuario']
+        nombre_completo = f"{cita_data['nombre']} {cita_data['apellido']}".strip()
+        correo_destinatario = cita_data['correo']
+        id_medico = cita_data['id_medico']
 
+         # 2. Verificar Conflicto de Horario
         cursor.execute("""
-            UPDATE usuarios SET nombre = %s, correo = %s WHERE id_usuario = %s
-        """, (nombre, correo, id_usuario))
+            SELECT id_cita FROM citas 
+            WHERE fecha = %s AND hora = %s AND id_medico = %s AND id_cita != %s
+        """, (fecha, hora, id_medico, id_cita))
+        if cursor.fetchone():
+            return jsonify({'error': 'Ya hay otra cita agendada en esa fecha y hora.'}), 409
 
+        # 3. Actualizar la cita (SOLO fecha, hora y motivo)
         cursor.execute("""
             UPDATE citas 
-            SET fecha = %s, hora = %s, motivo = %s, estado = %s 
+            SET fecha = %s, hora = %s, motivo = %s 
             WHERE id_cita = %s
-        """, (fecha, hora, motivo, estado, id_cita))
-
-        conn.commit()
-        return jsonify({'message': 'Cita y paciente actualizados correctamente'}), 200
-
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
-    finally:
-        cursor.close()
-        conn.close()
-
-@app.route('/api/cita/<int:id_cita>', methods=['DELETE'])
-def eliminar_cita(id_cita):
-    try:
-        conn = mysql.connector.connect(**db_config)
-        cursor = conn.cursor()
-
-        cursor.execute("SELECT id_paciente FROM citas WHERE id_cita = %s", (id_cita,))
-        resultado = cursor.fetchone()
-        if not resultado:
-            return jsonify({'error': 'Cita no encontrada'}), 404
-        id_paciente = resultado[0]
-
-        cursor.execute("DELETE FROM citas WHERE id_cita = %s", (id_cita,))
+        """, (fecha, hora, motivo, id_cita))
         conn.commit()
 
-        cursor.execute("SELECT COUNT(*) FROM citas WHERE id_paciente = %s", (id_paciente,))
-        count = cursor.fetchone()[0]
-
-        if count == 0:
-            cursor.execute("SELECT id_usuario FROM pacientes WHERE id_paciente = %s", (id_paciente,))
-            id_usuario = cursor.fetchone()[0]
-            cursor.execute("DELETE FROM pacientes WHERE id_paciente = %s", (id_paciente,))
-            cursor.execute("DELETE FROM usuarios WHERE id_usuario = %s", (id_usuario,))
-            conn.commit()
-
-        return jsonify({'message': 'Cita cancelada correctamente'}), 200
-
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
-    finally:
-        cursor.close()
-        conn.close()
-
-
-# Ruta para agendar una cita
-@app.route('/agendar-cita', methods=['POST'])
-def agendar_cita():
-    data = request.get_json()
-    date = data.get('date')
-    time = data.get('time')
-    motivo = data.get('motivo')
-    id_medico = data.get('id_medico')
-
-    nombre_completo = data.get('nombre_paciente')  # "Nombre del paciente"
-    correo = data.get('correo_paciente')    
-    if not correo:
-        return jsonify({'error': 'El correo del paciente es obligatorio.'}), 400
-    try:
-        conn = mysql.connector.connect(**db_config)
-        cursor = conn.cursor()
-
-        # Dividir nombre completo
-        partes_nombre = nombre_completo.split(" ")
-        nombre = partes_nombre[0]
-        apellido = " ".join(partes_nombre[1:]) if len(partes_nombre) > 1 else ""
-
-        # Verificar si ya existe un usuario con ese nombre y rol Paciente
-        cursor.execute("SELECT id_usuario FROM usuarios WHERE nombre = %s AND rol = 'Paciente'", (nombre,))
-        usuario = cursor.fetchone()
-
-        if usuario:
-            id_usuario = usuario[0]
-        else:
-            # Crear nuevo usuario
-            cursor.execute("""
-                INSERT INTO usuarios (nombre, correo, contraseña, rol) 
-                VALUES (%s, %s, %s, 'Paciente')
-            """, (nombre, correo or 'sincorreo@temporal.com', 'chatbot123'))
-            conn.commit()
-            id_usuario = cursor.lastrowid
-
-            # Crear paciente asociado
-            cursor.execute("""
-                INSERT INTO pacientes (id_usuario, apellido, fecha_nacimiento) 
-                VALUES (%s, %s, %s)
-            """, (id_usuario, apellido, '2015-01-01'))  # fecha por defecto
-            conn.commit()
-
-        # Obtener ID del paciente
-        cursor.execute("SELECT id_paciente FROM pacientes WHERE id_usuario = %s", (id_usuario,))
-        id_paciente = cursor.fetchone()[0]
-
-        # Verificar que no haya conflicto de horario
-        cursor.execute("""
-            SELECT * FROM citas 
-            WHERE fecha = %s AND hora = %s AND id_medico = %s
-        """, (date, time, id_medico))
-        if cursor.fetchone():
-            return jsonify({'error': 'Ya hay una cita para ese médico en esa fecha y hora.'}), 409
-
-        # Crear cita
-        cursor.execute("""
-            INSERT INTO citas (id_paciente, id_medico, fecha, hora, motivo)
-            VALUES (%s, %s, %s, %s, %s)
-        """, (id_paciente, id_medico, date, time, motivo))
-        conn.commit()
-        id_cita = cursor.lastrowid
-        # Obtener correo del usuario vinculado al paciente
-        cursor.execute("""
-            SELECT correo FROM usuarios 
-            WHERE id_usuario = %s
-        """, (id_usuario,))
-        correo_destinatario = cursor.fetchone()[0]
-
-        # Crear y enviar correo de confirmación
-        asunto = "Cita médica agendada"
+        # 4. Enviar Correo de Notificación de Edición
+        asunto = "✏️ Tu Cita médica ha sido modificada"
         mensaje_html = f"""
         <!DOCTYPE html>
         <html>
@@ -325,161 +624,17 @@ def agendar_cita():
         </head>
         <body>
             <div class="container">
-            <h2>📅 Confirmación de Cita</h2>
-            <p>Hola <strong>{nombre_completo}</strong>,</p>
-            <p>Tu cita médica ha sido agendada exitosamente. Aquí están los detalles:</p>
-            <div class="info">
-                <p><strong>ID de Cita:</strong> {id_cita}</p>
-                <p><strong>Fecha:</strong> {date}</p>
-                <p><strong>Hora:</strong> {time}</p>
-                <p><strong>Motivo:</strong> {motivo}</p>
-            </div>
-            <p>Gracias por confiar en nuestra clínica pediátrica. Si necesitas hacer cambios, responde a este correo o entra al sistema de citas.</p>
-            <p style="font-size: 0.9em; color: #555;">Este mensaje fue enviado automáticamente por Medibot, tu asistente virtual pediátrico.</p>
-            </div>
-        </body>
-        </html>
-        """
-        enviar_correo_gmail(correo_destinatario, asunto, mensaje_html)
-
-        return jsonify({
-            'message': 'Cita agendada correctamente',
-            'id_cita': id_cita,
-            'date': date,
-            'time': time
-        }), 200
-     
-
-
-
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
-    finally:
-        cursor.close()
-        conn.close()
-
-
-
-# Ruta para editar una cita
-# Ruta para editar una cita
-@app.route('/editar-cita', methods=['PUT'])
-def editar_cita():
-    data = request.get_json()
-    appointment_id = data.get('appointmentId')
-    new_date = data.get('newDate')
-    new_time = data.get('newTime')
-    new_motivo = data.get('newMotivo')
-    nombre_completo = data.get('nombre_paciente')  # Nuevo campo
-    correo = data.get('correo_paciente')           # Nuevo campo (opcional)
-
-    try:
-        conn = mysql.connector.connect(**db_config)
-        cursor = conn.cursor()
-
-        # Obtener o crear el id_paciente
-        partes_nombre = nombre_completo.split(" ")
-        nombre = partes_nombre[0]
-        apellido = " ".join(partes_nombre[1:]) if len(partes_nombre) > 1 else ""
-
-        cursor.execute("SELECT id_usuario FROM usuarios WHERE nombre = %s AND rol = 'Paciente'", (nombre,))
-        usuario = cursor.fetchone()
-
-        if usuario:
-            id_usuario = usuario[0]
-        else:
-            cursor.execute("""
-                INSERT INTO usuarios (nombre, correo, contraseña, rol) 
-                VALUES (%s, %s, %s, 'Paciente')
-            """, (nombre, correo or 'sincorreo@temporal.com', 'chatbot123'))
-            conn.commit()
-            id_usuario = cursor.lastrowid
-
-            cursor.execute("""
-                INSERT INTO pacientes (id_usuario, apellido, fecha_nacimiento) 
-                VALUES (%s, %s, %s)
-            """, (id_usuario, apellido, '2015-01-01'))  # fecha ficticia
-            conn.commit()
-
-        cursor.execute("SELECT id_paciente FROM pacientes WHERE id_usuario = %s", (id_usuario,))
-        new_id_paciente = cursor.fetchone()[0]
-        
-        # Actualizar correo si es diferente al actual
-        cursor.execute("SELECT correo FROM usuarios WHERE id_usuario = %s", (id_usuario,))
-        correo_actual = cursor.fetchone()[0]
-        if correo and correo != correo_actual:
-            cursor.execute("UPDATE usuarios SET correo = %s WHERE id_usuario = %s", (correo, id_usuario))
-            conn.commit()
-
-
-        # Verificar conflicto de horario
-        cursor.execute("""
-            SELECT COUNT(*) FROM citas 
-            WHERE fecha = %s AND hora = %s AND id_cita != %s
-        """, (new_date, new_time, appointment_id))
-        count = cursor.fetchone()[0]
-        if count > 0:
-            return jsonify({'error': 'Ese horario ya está ocupado.'}), 409
-
-        # Actualizar la cita
-        cursor.execute("""
-            UPDATE citas 
-            SET fecha = %s, hora = %s, id_paciente = %s, motivo = %s 
-            WHERE id_cita = %s
-        """, (new_date, new_time, new_id_paciente, new_motivo, appointment_id))
-        conn.commit()
-        # Obtener correo del paciente
-        cursor.execute("""
-            SELECT u.correo FROM usuarios u
-            JOIN pacientes p ON u.id_usuario = p.id_usuario
-            WHERE p.id_paciente = %s
-        """, (new_id_paciente,))
-        correo_destinatario = cursor.fetchone()[0]
-
-        # Mensaje y envío
-        asunto = "Tu Cita médica ha sido modificada"
-        mensaje_html = f"""
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <style>
-            body {{
-                font-family: Arial, sans-serif;
-                background-color: #f8f9fa;
-                color: #333;
-            }}
-            .container {{
-                background-color: #ffffff;
-                padding: 20px;
-                border-radius: 10px;
-                width: 90%;
-                max-width: 500px;
-                margin: auto;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-            }}
-            h2 {{
-                color: #ffc107;
-            }}
-            .info {{
-                background-color: #fff9e6;
-                padding: 10px;
-                border-left: 4px solid #ffc107;
-                margin-bottom: 20px;
-            }}
-            </style>
-        </head>
-        <body>
-            <div class="container">
             <h2>✏️ Modificación de Cita</h2>
             <p>Hola <strong>{nombre_completo}</strong>,</p>
             <p>Tu cita ha sido modificada. Aquí tienes la nueva información:</p>
             <div class="info">
-                <p><strong>ID de Cita:</strong> {appointment_id}</p>
-                <p><strong>Fecha:</strong> {new_date}</p>
-                <p><strong>Hora:</strong> {new_time}</p>
-                <p><strong>Motivo:</strong> {new_motivo}</p>
+                <p><strong>ID de Cita:</strong> {id_cita}</p>
+                <p><strong>ID de Médico:</strong> {id_medico}</p>
+                <p><strong>Fecha:</strong> {fecha}</p>
+                <p><strong>Hora:</strong> {hora}</p>
+                <p><strong>Motivo:</strong> {motivo}</p>
             </div>
             <p>Gracias por actualizar tu información. Estamos aquí para apoyarte.</p>
-            <p style="font-size: 0.9em; color: #555;">Este mensaje fue generado automáticamente por Medibot.</p>
             </div>
         </body>
         </html>
@@ -488,67 +643,51 @@ def editar_cita():
 
         return jsonify({
             'message': 'Cita actualizada correctamente',
-            'newDate': new_date,
-            'newTime': new_time
+            'newDate': fecha,
+            'newTime': hora
         }), 200
 
     except Exception as e:
+        conn.rollback()
         return jsonify({'error': str(e)}), 500
     finally:
-        cursor.close()
-        conn.close()
+        if 'cursor' in locals() and cursor:
+            cursor.close()
+        if 'conn' in locals() and conn.is_connected():
+            conn.close()
 
+#RUTA PARA ELIMINAR/CANCELAR CITAS DESDE CONVERSACIÓN CON GEMINI/MediBot AL DECIRLE "QUIERO ELIMINAR UNA CITA"
 
-#Ruta para cancelar/cita para eliminarla y su usuario asociado
-@app.route('/cancelar-cita/<int:appointment_id>', methods=['DELETE'])
-def cancelar_cita(appointment_id):
+@app.route('/api/cita/<int:id_cita>', methods=['DELETE'])
+def eliminar_cita(id_cita):
     try:
         conn = mysql.connector.connect(**db_config)
-        cursor = conn.cursor()
+        cursor = conn.cursor(dictionary=True)
 
-        # Obtener id_paciente antes de eliminar la cita
-        cursor.execute("SELECT id_paciente FROM citas WHERE id_cita = %s", (appointment_id,))
-        resultado = cursor.fetchone()
-        if not resultado:
-            return jsonify({'error': 'Cita no encontrada'}), 404
-        id_paciente = resultado[0]
-
-        # Obtener correo del usuario asociado
+        # 1. Obtener datos del paciente y correo ANTES de eliminar la cita
         cursor.execute("""
-            SELECT u.correo, u.nombre
-            FROM usuarios u
-            JOIN pacientes p ON u.id_usuario = p.id_usuario
-            WHERE p.id_paciente = %s
-        """, (id_paciente,))
-        correo_result = cursor.fetchone()
-        if correo_result:
-            correo, nombre = correo_result
-        else:
-            correo = None
-            nombre = "Paciente"
+            SELECT u.nombre, p.apellido, u.correo
+            FROM citas c
+            JOIN pacientes p ON c.id_paciente = p.id_paciente
+            JOIN usuarios u ON p.id_usuario = u.id_usuario
+            WHERE c.id_cita = %s
+        """, (id_cita,))
+        cita_data = cursor.fetchone()
 
-        # Eliminar la cita
-        cursor.execute("DELETE FROM citas WHERE id_cita = %s", (appointment_id,))
+        if not cita_data:
+            return jsonify({'error': 'La cita con el ID proporcionado no existe.'}), 404
+        
+        nombre_completo = f"{cita_data['nombre']} {cita_data['apellido']}".strip()
+        correo_destinatario = cita_data['correo']
+
+        # 2. Eliminar la cita de la base de datos
+        cursor.execute("DELETE FROM citas WHERE id_cita = %s", (id_cita,))
         conn.commit()
 
-        # Revisar si el paciente aún tiene citas
-        cursor.execute("SELECT COUNT(*) FROM citas WHERE id_paciente = %s", (id_paciente,))
-        count = cursor.fetchone()[0]
-
-        if count == 0:
-            # Eliminar paciente y usuario si no tiene más citas
-            cursor.execute("SELECT id_usuario FROM pacientes WHERE id_paciente = %s", (id_paciente,))
-            id_usuario = cursor.fetchone()[0]
-
-            cursor.execute("DELETE FROM pacientes WHERE id_paciente = %s", (id_paciente,))
-            cursor.execute("DELETE FROM usuarios WHERE id_usuario = %s", (id_usuario,))
-            conn.commit()
-
-        # Enviar correo de cancelación si hay correo
-        if correo:
-            asunto = "Tu cita fue cancelada"
-            mensaje_html = f"""
-            <!DOCTYPE html>
+        # 3. Enviar Correo de Notificación de Cancelación
+        asunto = "❌ Tu cita fue cancelada"
+        mensaje_html = f"""
+        <!DOCTYPE html>
             <html>
             <head>
                 <style>
@@ -580,21 +719,148 @@ def cancelar_cita(appointment_id):
             <body>
                 <div class="container">
                 <h2>❌ Cita Cancelada</h2>
-                <p>Hola <strong>{nombre}</strong>,</p>
-                <p>Tu cita ha sido cancelada exitosamente. Si esto fue un error o deseas reprogramar, por favor contáctanos.</p>
+                <p>Hola <strong>{nombre_completo}</strong>,</p>
+                <p>Tu cita con ID <strong>{id_cita}</strong>  ha sido cancelada exitosamente. Si esto fue un error o deseas reprogramar, por favor contáctanos.</p>
                 <div class="info">
-                    <p>Tu cita con ID <strong>{appointment_id}</strong> ha sido cancelada exitosamente.</p>
                     <p>No se requieren más acciones por tu parte.</p>
                 </div>
                 <p>Gracias por utilizar Medibot. Esperamos atenderte pronto.</p>
                 </div>
             </body>
             </html>
-            """
-
-            enviar_correo_gmail(correo, asunto, mensaje_html)
+        """
+        enviar_correo_gmail(correo_destinatario, asunto, mensaje_html)
 
         return jsonify({'message': 'Cita cancelada correctamente'}), 200
+
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if 'cursor' in locals() and cursor:
+            cursor.close()
+        if 'conn' in locals() and conn.is_connected():
+            conn.close()
+
+# RUTA PARA AGENDAR UNA CITA EN CONVERSACIÓN CON GEMINI/MediBot AL DECIRLE "QUIERO AGENDAR UNA CITA"
+# RUTA /agendar-cita CORREGIDA Y COMPLETA
+
+@app.route('/agendar-cita', methods=['POST'])
+def agendar_cita():
+    data = request.get_json()
+    correo_paciente = data.get('correo_paciente')
+    
+    # Obtener todas las variables necesarias del JSON
+    date = data.get('date')
+    time = data.get('time')
+    motivo = data.get('motivo')
+    id_medico = data.get('id_medico')
+    
+    if not correo_paciente:
+        return jsonify({'error': 'El correo es obligatorio para buscar al paciente.'}), 400
+
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor(dictionary=True)
+
+        # 1. Buscar Paciente y sus datos de USUARIO (Nombre y Correo)
+        cursor.execute("""
+            SELECT p.id_paciente, u.nombre, p.apellido, u.correo
+            FROM pacientes p 
+            JOIN usuarios u ON p.id_usuario = u.id_usuario 
+            WHERE u.correo = %s
+        """, (correo_paciente,))
+        paciente_data = cursor.fetchone()
+
+        if not paciente_data:
+            # 🛑 Si el paciente NO existe, le decimos al front-end que debe registrarlo
+            return jsonify({
+                'accion_requerida': 'registrar_paciente', 
+                'mensaje': 'No encontramos a ningún paciente con ese correo. Por favor, completa el registro.'
+            }), 200 # Devolvemos 200/OK para que el front-end lea el JSON, aunque la acción sea un "error" lógico
+
+        # Extracción de variables necesarias
+        id_paciente = paciente_data['id_paciente']
+        correo_destinatario = paciente_data['correo']
+        nombre_completo = f"{paciente_data['nombre']} {paciente_data['apellido']}".strip()
+        
+        # 2. Verificar Conflicto de Horario (LÓGICA AGREGADA)
+        cursor.execute("""
+            SELECT id_cita FROM citas 
+            WHERE fecha = %s AND hora = %s AND id_medico = %s
+        """, (date, time, id_medico))
+        if cursor.fetchone():
+            return jsonify({'error': 'Ya hay una cita para ese médico en esa fecha y hora. Por favor, elige otro horario.'}), 409
+
+        # 3. Insertar la cita en la base de datos
+        cursor.execute("""
+            INSERT INTO citas (id_paciente, id_medico, fecha, hora, motivo)
+            VALUES (%s, %s, %s, %s, %s)
+        """, (id_paciente, id_medico, date, time, motivo))
+        conn.commit()
+        id_cita = cursor.lastrowid
+        
+        # 4. Enviar Correo de Confirmación
+        asunto = "📅 Cita médica agendada"
+        mensaje_html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <style>
+             body {{
+                font-family: Arial, sans-serif;
+                background-color: #f8f9fa;
+                color: #333;
+            }}
+            .container {{
+                background-color: #ffffff;
+                padding: 20px;
+                border-radius: 10px;
+                width: 90%;
+                max-width: 500px;
+                margin: auto;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            }}
+            h2 {{
+                color: #007BFF;
+            }}
+            p {{
+                line-height: 1.6;
+            }}
+            .info {{
+                background-color: #e9f5ff;
+                padding: 10px;
+                border-left: 4px solid #007BFF;
+                margin-bottom: 20px;
+            }}
+            </style>
+        </head>
+        <body>
+            <div class="container">
+            <h2>📅 Confirmación de Cita</h2>
+            <p>Hola <strong>{nombre_completo}</strong></p>
+            <p>Tu cita médica ha sido agendada exitosamente. Aquí están los detalles:</p>
+            <div class="info">
+                <p><strong>ID de Cita:</strong> {id_cita}</p>
+                <p><strong>ID de Médico:</strong> {id_medico}</p>
+                <p><strong>Fecha:</strong> {date}</p>
+                <p><strong>Hora:</strong> {time}</p>
+                <p><strong>Motivo:</strong> {motivo}</p>
+            </div>
+            <p>Gracias por confiar en nuestra clínica pediátrica...</p>
+            <p style="font-size: 0.9em; color: #555;">Este mensaje fue enviado automáticamente por Medibot...</p>
+            </div>
+        </body>
+        </html>
+        """
+        # La llamada a la función que debe estar definida al inicio de app.py
+        enviar_correo_gmail(correo_destinatario, asunto, mensaje_html)
+
+
+        return jsonify({
+            'message': 'Cita agendada correctamente',
+            'id_cita': id_cita
+        }), 200
 
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -602,29 +868,63 @@ def cancelar_cita(appointment_id):
         cursor.close()
         conn.close()
 
-#Esta función abre el HTML index del http
-from flask import render_template  # Agrega esto arriba
+#RUTA PARA EDITAR LOS CAMPOS NECESARIOS DE CITAS EN LA PANTALLA DE GESTIÓN DE CITAS
+@app.route('/api/gestion/cita/<int:id_cita>', methods=['PUT'])
+def actualizar_cita_gestion(id_cita):
+    data = request.get_json()
+    
+    # 1. Obtener campos (que vienen de la pantalla de gestión)
+    id_medico = data.get('id_medico')
+    fecha = data.get('fecha_cita')
+    hora = data.get('hora_cita')
+    motivo = data.get('motivo')
+    estado = data.get('estado')
+    
+    # Verificación de datos obligatorios
+    if not all([id_medico, fecha, hora, motivo, estado]):
+        return jsonify({'error': 'Faltan campos obligatorios para la actualización de gestión.'}), 400
 
-@app.route('/')
-def principal():
-    return render_template('Principal.html')
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor()
+        
+        # 2. Verificar Conflicto de Horario
+        cursor.execute("""
+            SELECT id_cita FROM citas 
+            WHERE fecha = %s AND hora = %s AND id_medico = %s AND id_cita != %s
+        """, (fecha, hora, id_medico, id_cita))
+        if cursor.fetchone():
+            return jsonify({'error': 'Ya hay otra cita agendada para ese médico en esa fecha y hora.'}), 409
 
-# Ruta para mostrar quienes somos
-@app.route('/quienes-somos')
-def quienes_somos():
-    return render_template('Quienes-somos.html')
+        # 3. Actualizar la cita con todos los campos
+        cursor.execute("""
+            UPDATE citas 
+            SET id_medico = %s, fecha = %s, hora = %s, motivo = %s, estado = %s
+            WHERE id_cita = %s
+        """, (id_medico, fecha, hora, motivo, estado, id_cita))
+        
+        conn.commit()
+        
+        # Opcional: Aquí podrías añadir un fetch para obtener el correo del paciente y enviar una notificación
+        
+        return jsonify({'message': 'Cita actualizada correctamente desde gestión'}), 200
 
-# Ruta para el chatbot
-@app.route('/chatbot')
-def chatbot():
-    return render_template('index.html')
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if 'cursor' in locals() and cursor:
+            cursor.close()
+        if 'conn' in locals() and conn.is_connected():
+            conn.close()
 
+#Ruta para la alta de pacientes 
 
 import google.generativeai as genai
 
 # Configura la clave API de Gemini
-genai.configure(api_key="AIzaSyBpWeZMjOuF0Ke2mmyohRncbp-Qq67MF8M")
-modelo = genai.GenerativeModel('gemini-1.5-flash')
+genai.configure(api_key="AIzaSyD0unDoYTdt1p-gYhPnGN-wrqZ4f8cP4zA")
+modelo = genai.GenerativeModel('gemini-2.5-flash')
 
 @app.route('/preguntar', methods=['POST'])
 def preguntar():
@@ -634,7 +934,7 @@ def preguntar():
 
     # Definir el contexto para Gemini sobre la clínica pediátrica
     prompt_context = """
-NO USES ASTERISCOS NUNCA, EN NINGUNA OCASIÓN (HACE QUE SE VEA MAL EL TEXTO). TU LENGUAJE DEBE SER PROFESIONAL, CLARO Y CONCISO.
+TU LENGUAJE DEBE SER PROFESIONAL, CLARO Y CONCISO.
 
 Eres Medibot, un asistente virtual especializado en:
 - Responder preguntas frecuentes sobre la salud infantil.
@@ -643,6 +943,12 @@ Eres Medibot, un asistente virtual especializado en:
 - Apoyar en casos de URGENCIA dando una respuesta inmediata y útil mientras se agenda una cita médica.
 
 Siempre debes solicitar **todos los campos necesarios siempre y cuando se este agendando una cita, editando o cancelando**. No aceptes información incompleta. No dividas la conversación en múltiples partes.
+
+---
+
+🛑 **INSTRUCCIÓN CLAVE DE LÓGICA:**
+Tu única tarea es **extraer los 5 datos de la cita** o el **ID de cita** si es una edición/cancelación.
+NO NECESITAS SABER si el paciente ya existe; esa validación la hace el sistema después de que obtienes el correo.
 
 ---
 
@@ -663,7 +969,7 @@ Debes responder de inmediato con una recomendación de atención urgente y con e
 ✅ Para **agendar una cita**, solicita:
 - Fecha (AAAA-MM-DD)
 - Hora (HH:MM)
-- Nombre completo del paciente
+- Nombre del paciente
 - Correo electrónico
 - Motivo de la consulta
 
@@ -676,12 +982,10 @@ Debes responder de inmediato con una recomendación de atención urgente y con e
 - ID de la cita
 - Nueva fecha
 - Nueva hora
-- Nombre completo del paciente
-- Correo actualizado
 - Motivo actualizado
 
 📌 Ejemplo válido:
-"Editar cita id 33 2025-06-01 15:00 para Juan Pérez motivo: seguimiento de fiebre correo: juan@example.com"
+"Editar cita id 33 2025-06-01 15:00 motivo: seguimiento de fiebre"
 
 ---
 
@@ -756,9 +1060,6 @@ def probar_conexion():
         cursor.close()
         conn.close()
 
-
-if __name__ == '__main__':
-    app.run(debug=True)
 @app.route('/guardar-mensaje', methods=['POST'])
 def guardar_mensaje():
     data = request.get_json()
@@ -782,3 +1083,6 @@ def guardar_mensaje():
     finally:
         cursor.close()
         conn.close()
+
+if __name__ == '__main__':
+    app.run(debug=True)

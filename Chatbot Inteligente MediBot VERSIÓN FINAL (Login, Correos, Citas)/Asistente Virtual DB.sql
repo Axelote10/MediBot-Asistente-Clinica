@@ -7,7 +7,7 @@ nombre VARCHAR(100) NOT NULL,
 correo VARCHAR(150) UNIQUE NOT NULL,
 contraseña VARCHAR(255) NOT NULL,
 telefono VARCHAR(15) NULL,
-rol ENUM('Paciente', 'Médico', 'Recepcionista', 'Administrador') NOT NULL,
+rol ENUM('Paciente', 'Médico', 'Administrador') NOT NULL,
 fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -25,10 +25,10 @@ FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario) ON DELETE CASCADE
 CREATE TABLE medicos(
 id_medico INT AUTO_INCREMENT PRIMARY KEY,
 id_usuario INT NOT NULL,
+apellido VARCHAR(100) NOT NULL,
 especialidad VARCHAR(100) NOT NULL,
 horario_disponible TEXT NOT NULL,
 telefono VARCHAR(15) NULL,
-correo VARCHAR(150) UNIQUE NOT NULL,
 
 FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario) ON DELETE CASCADE
 );
@@ -97,8 +97,8 @@ INSERT INTO Pacientes (id_usuario, apellido, fecha_nacimiento, direccion, telefo
 VALUES (1, 'Pérez', '2010-05-15', 'Calle 123, CDMX', '5559876543');
 
 -- Insertar un médico
-INSERT INTO Medicos (id_usuario, especialidad, horario_disponible, telefono, correo) 
-VALUES (2, 'Pediatría', 'Lunes a Viernes 9:00-17:00', '5556789123', 'medico@example.com');
+INSERT INTO Medicos (id_usuario, apellido, especialidad, horario_disponible, telefono) 
+VALUES (2, 'Carrillo Juárez', 'Pediatría', 'Lunes a Viernes 9:00-17:00', '5556789123');
 
 -- Insertar una cita
 INSERT INTO Citas (id_paciente, id_medico, fecha, hora, estado, motivo) 

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Gestión de Citas - Clínica Pediátrica</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles2.css') }}">
+</head>
+<body>
+
+  <div class="layout-container">
+
+      <div class="barra-lateral">
+          <a href="{{ url_for('gestión_pacientes') }}" class="boton-link"> Gestión de pacientes</a>
+          <a href="{{ url_for('gestion_medicos') }}" class="boton-link">Gestión de Médicos</a>
+          <a href="{{ url_for('alta_usuarios') }}" class="boton-link">Alta de Usuarios</a>
+          </div>
+
+      <div class="contenido-principal container"> 
+          <h1>Gestión de Citas</h1>
+
+          <div class="controles-superiores">
+              <a href="{{ url_for('principal') }}" class="boton-link">← Volver al inicio</a>
+              <input type="text" id="buscar" placeholder="Buscar paciente por nombre..." />
+          </div>
+          
+          <table>
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>ID Médico</th>
+                <th>Fecha y Hora</th>
+                <th>Motivo</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-pacientes"> 
+              </tbody>
+          </table>
+      </div> </div> <script src="{{ url_for('static', filename='js/consultacitas.js') }}"></script>
+</body>
+</html>
