@@ -6,12 +6,16 @@ import mysql.connector
 
 #FUNCIÓN DE NOTIFICACIONES A TRÁVES DE GMAIL
 import smtplib
+import config # 🟢 Importa tu config
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+# 🟢 IMPORTACIÓN DE GEMINI 
+import google.generativeai as genai
+
 def enviar_correo_gmail(destinatario, asunto, mensaje_html):
     remitente = 'axelote594@gmail.com'
-    password = 'jcqb efjk fxxu efbz'  # La que se generó en gmail
+    password = config.GMAIL_PASSWORD
     msg = MIMEMultipart()
     msg['From'] = remitente
     msg['To'] = destinatario
@@ -35,14 +39,22 @@ CORS(app)  # Permite solicitudes desde el frontend
 app.secret_key = 'clave-secreta-super-segura'
 
 # Configuración de conexión a la base de datos
-db_config = {
-    'host': 'localhost',
-    'user': 'root',  # Cambiar si usamos otro usuario
-    'password': 'root',  # Cambiae si las contraseñas son distintas
-    'database': 'asistentevirtual'
-}
+db_config = config.DB_CONFIG
+
+# 🟢 CONFIGURACIÓN DE GEMINI
+try:
+    genai.configure(api_key=config.GEMINI_API_KEY) 
+    
+    #Definimos el modelo
+    modelo = genai.GenerativeModel('gemini-2.5-flash') 
+
+except Exception as e:
+    print(f"ERROR: No se pudo configurar la API de Gemini o el modelo. Revisa config.py. Error: {e}")
+    modelo = None # Se deja el modelo como None para evitar que la app se caiga
 
 #RUTA QUE FUNCIONA PARA EL LOGIN, EL CUAL NOS DARÁ ACCESO A LAS PANTALLAS DE GESTIÓN Y ADMINISTRACIÓN (SOLO ACCESIBLE PARA ROLES MÉDICO/ADMINISTRADOR)
+# EN app.py
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
@@ -60,20 +72,38 @@ def login():
             """, (correo, password))
             usuario = cursor.fetchone()
 
+            # SE DARÁ ACCESO ÚNICAMENTE A USUARIOS CON ROLES PERMITIDOS (EN ESTE CASO ADMINISTRADOR Y MÉDICO)
             if usuario:
-                session['user_id'] = usuario['id_usuario']
-                session['nombre'] = usuario['nombre']
-                session['rol'] = usuario['rol']
-                return redirect(url_for('gestion_citas'))  # ✅ Asegúrate de que exista esta ruta
+                # Si el usuario existe, VERIFICAMOS SU ROL
+                rol_usuario = usuario['rol']
+
+                if rol_usuario == 'Médico' or rol_usuario == 'Administrador':
+                    # ✅ ROL PERMITIDO: Creamos la sesión y redirigimos
+                    session['user_id'] = usuario['id_usuario']
+                    session['nombre'] = usuario['nombre']
+                    session['rol'] = usuario['rol']
+                    return redirect(url_for('gestion_citas')) 
+                
+                elif rol_usuario == 'Paciente':
+                    # ❌ ROL DENEGADO (Paciente)
+                    return render_template('login.html', error='Acceso denegado. Esta sección es solo para personal autorizado.')
+                
+                else:
+                    # (Por si acaso hay un rol raro)
+                    return render_template('login.html', error='Rol de usuario no reconocido.')
+            
             else:
+                # ❌ CREDENCIALES INCORRECTAS (Lógica original)
                 return render_template('login.html', error='Credenciales inválidas')
 
         except Exception as e:
             return render_template('login.html', error=f'Error: {str(e)}')
 
         finally:
-            cursor.close()
-            conn.close()
+            if 'cursor' in locals() and cursor:
+                cursor.close()
+            if 'conn' in locals() and conn.is_connected():
+                conn.close()
 
     return render_template('login.html')
 
@@ -112,8 +142,13 @@ def gestion_citas():
 def gestion_medicos():
     return render_template('Gestión-Médicos.html')
 
+#Ruta para la pantalla de GESTIÓN-USUARIOS (DESPUÉS DEL LOGIN/VISTA ADMINISTRADOR)
+@app.route('/gestion-usuarios')
+def gestion_usuarios():
+    return render_template('Gestión-Usuarios.html')
+
 #Ruta para conectar y dar de alta usuarios con la base de datos en la pantalla de alta de Usuarios en Administración
-@app.route('/api/usuarios', methods= ['POST'])
+@app.route('/api/altausuarios', methods= ['POST'])
 def crear_usuario():
     data = request.get_json()
     print("--- DATOS RECIBIDOS ---") # <-- AÑADE ESTO
@@ -538,7 +573,133 @@ def eliminar_medico(id_usuario):
         if 'conn' in locals() and conn.is_connected():
             conn.close()
 
+#Ruta para la GESTIÓN-USUARIOS (DESPUÉS DEL LOGIN/VISTA ADMINISTRADOR)
+# Ruta para Obtener la Lista de USUARIOS (GET)
+@app.route('/api/usuarios', methods=['GET'])
+def api_usuarios():
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor(dictionary=True)
+
+        # Seleccionar datos del usuario, filtrando por rol
+        cursor.execute("""
+            SELECT 
+                u.id_usuario,
+                u.nombre,
+                u.correo, 
+                u.telefono,
+                u.rol
+            FROM usuarios u 
+            ORDER BY u.nombre
+        """)
+        usuarios = cursor.fetchall()
+        
+        return jsonify(usuarios)
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if 'cursor' in locals() and cursor:
+            cursor.close()
+        if 'conn' in locals() and conn.is_connected():
+            conn.close()
+
+#RUTA que recibirá los datos actualizados desde tu gestion_usuarios.js y actualizará la tablas usuarios y las que dependen de la tabla de usuarios. 
+#Ruta para Editar un USUARIO (PUT) en la pantalla de GESTIÓN DE USUARIOS (DESPUÉS DEL LOGIN/VISTA ADMINISTRADOR)
+
+# Ruta para Editar un USUARIO (PUT) - Lógica GENÉRICA corregida
+@app.route('/api/usuario/<int:id_usuario>', methods=['PUT'])
+def actualizar_usuario(id_usuario):
+    data = request.get_json()
+    nombre = data.get('nombre')
+    correo = data.get('correo')
+    telefono = data.get('telefono')
+    # 🔴 No obtenemos el 'rol' porque decidimos no permitir su edición.
     
+    # Validación básica
+    if not all([nombre, correo]):
+        return jsonify({'error': 'Nombre y Correo son obligatorios.'}), 400
+
+    conn = None
+    cursor = None
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor(dictionary=True) # Usar dictionary=True para leer el rol
+
+        # 1. Obtener el ROL actual del usuario (para saber qué tablas extra actualizar)
+        cursor.execute("SELECT rol FROM usuarios WHERE id_usuario = %s", (id_usuario,))
+        usuario = cursor.fetchone()
+        
+        if not usuario:
+            return jsonify({'error': 'Usuario no encontrado.'}), 404
+        
+        rol_actual = usuario['rol']
+
+        # 2. Actualizar la tabla principal 'usuarios'
+        cursor.execute("""
+            UPDATE usuarios 
+            SET nombre = %s, correo = %s, telefono = %s 
+            WHERE id_usuario = %s
+        """, (nombre, correo, telefono, id_usuario))
+
+        # 3. Actualizar la tabla específica (pacientes o medicos) si aplica
+        #    Esto asegura que el teléfono se refleje en todas partes.
+        if rol_actual == 'Paciente':
+            cursor.execute("UPDATE pacientes SET telefono = %s WHERE id_usuario = %s", (telefono, id_usuario))
+        elif rol_actual == 'Médico':
+            cursor.execute("UPDATE medicos SET telefono = %s WHERE id_usuario = %s", (telefono, id_usuario))
+        
+        conn.commit()
+        return jsonify({'message': 'Usuario actualizado correctamente'}), 200
+
+    except mysql.connector.Error as db_err:
+        if conn: conn.rollback()
+        # Manejar error de correo duplicado
+        if db_err.errno == 1062: # Error "Duplicate entry"
+             return jsonify({'error': 'El correo electrónico ya está en uso por otro usuario.'}), 409
+        return jsonify({'error': f'Error de base de datos: {db_err}'}), 500
+    except Exception as e:
+        if conn: conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if cursor: cursor.close()
+        if conn and conn.is_connected(): conn.close()
+
+# Ruta para Eliminar un USUARIO (DELETE) en la pantalla de GESTIÓN DE USUARIOS (DESPUÉS DEL LOGIN/VISTA DE ADMINISTRADOR)
+# Ruta que eliminará el registro del USUARIO. debido a la configuración ON DELETE CASCADE en la base de datos, al borrar el registro de la tabla usuarios, el registro correspondiente en USUARIOS se borrará automáticamente.
+@app.route('/api/usuario/<int:id_usuario>', methods=['DELETE'])
+def eliminar_usuario(id_usuario):
+    conn = None
+    cursor = None
+    try:
+        conn = mysql.connector.connect(**db_config)
+        cursor = conn.cursor()
+
+        # Gracias a la configuración "ON DELETE CASCADE" en tu base de datos,
+        # solo necesitamos eliminar el registro de la tabla 'usuarios'.
+        # MySQL se encargará automáticamente de borrar las filas relacionadas
+        # en 'pacientes', 'medicos', 'notificaciones' y 'citas' (a través de pacientes/medicos).
+        
+        cursor.execute("DELETE FROM usuarios WHERE id_usuario = %s", (id_usuario,))
+        
+        # Verificar si se eliminó algo (si el ID existía)
+        if cursor.rowcount == 0:
+            conn.rollback() # No es estrictamente necesario, pero es buena práctica
+            return jsonify({'error': 'Usuario no encontrado.'}), 404
+
+        conn.commit()
+        return jsonify({'message': 'Usuario y todos sus registros asociados eliminados correctamente'}), 200
+
+    except mysql.connector.Error as db_err:
+        if conn: conn.rollback()
+        return jsonify({'error': f'Error de base de datos: {db_err}'}), 500
+    except Exception as e:
+        if conn: conn.rollback()
+        return jsonify({'error': str(e)}), 500
+    finally:
+        if cursor: cursor.close()
+        if conn and conn.is_connected(): conn.close()
+
 #Ruta para editar y actualizar citas mediante MediBot al decirle que quieres editar citas en el CHATBOT
 @app.route('/api/cita/<int:id_cita>', methods=['PUT'])
 def actualizar_cita(id_cita):
@@ -923,8 +1084,7 @@ def actualizar_cita_gestion(id_cita):
 import google.generativeai as genai
 
 # Configura la clave API de Gemini
-genai.configure(api_key="AIzaSyD0unDoYTdt1p-gYhPnGN-wrqZ4f8cP4zA")
-modelo = genai.GenerativeModel('gemini-2.5-flash')
+genai.configure(api_key=config.GEMINI_API_KEY) 
 
 @app.route('/preguntar', methods=['POST'])
 def preguntar():

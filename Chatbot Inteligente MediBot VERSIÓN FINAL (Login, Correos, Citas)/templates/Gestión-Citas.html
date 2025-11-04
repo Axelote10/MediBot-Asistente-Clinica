@@ -13,6 +13,7 @@
       <div class="barra-lateral">
           <a href="{{ url_for('gestión_pacientes') }}" class="boton-link"> Gestión de pacientes</a>
           <a href="{{ url_for('gestion_medicos') }}" class="boton-link">Gestión de Médicos</a>
+          <a href="{{ url_for('gestion_usuarios') }}" class="boton-link">Gestión de Usuarios</a>
           <a href="{{ url_for('alta_usuarios') }}" class="boton-link">Alta de Usuarios</a>
           </div>
 
@@ -35,9 +36,9 @@
                 <th>Acciones</th>
               </tr>
             </thead>
-            <tbody id="tabla-pacientes"> 
+            <tbody id="tabla-citas"> 
               </tbody>
           </table>
-      </div> </div> <script src="{{ url_for('static', filename='js/consultacitas.js') }}"></script>
+      </div> </div> <script src="{{ url_for('static', filename='js/gestióncitas.js') }}"></script>
 </body>
 </html>

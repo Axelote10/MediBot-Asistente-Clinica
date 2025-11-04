@@ -1,0 +1,8 @@
+# Entorno virtual
+.venv/
+
+# Archivo de secretos
+config.py
+
+# Archivos de caché de Python
+__pycache__/

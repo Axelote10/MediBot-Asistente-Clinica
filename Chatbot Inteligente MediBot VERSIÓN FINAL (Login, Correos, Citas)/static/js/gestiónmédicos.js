@@ -1,4 +1,4 @@
-// EN altapacientes.js - CÓDIGO CORREGIDO Y COMPLETO
+// ARCHIVO ENCARGADO DE LA PANTALLA DE GESTIÓN DE MÉDICOS (EN LAS PANTALLAS DE ADMINISTRACIÓN)
 document.addEventListener("DOMContentLoaded", () => {
     const tabla = document.getElementById("tabla-medicos");
     const buscador = document.getElementById("buscar");

@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Llamada fetch a una nueva ruta del backend
-        fetch('/api/usuarios', { // Necesitarás crear esta ruta en app.py
+        fetch('/api/altausuarios', { // Necesitarás crear esta ruta en app.py
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(datosUsuario)
