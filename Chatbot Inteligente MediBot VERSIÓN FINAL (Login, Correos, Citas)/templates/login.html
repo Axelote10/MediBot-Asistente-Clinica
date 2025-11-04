@@ -17,7 +17,7 @@
     <p style="color: crimson; font-weight: bold;">{{ error }}</p>
     {% endif %}
 
-    <form onsubmit="return mostrarCargando(event)" method="POST" action="{{ url_for('login') }}">
+    <form onsubmit="return mostrarCargando(event)" method="POST" action="{{ url_for('main_bp.login') }}">
       
       <div class="input-group">
         <label for="usuario">Usuario</label>

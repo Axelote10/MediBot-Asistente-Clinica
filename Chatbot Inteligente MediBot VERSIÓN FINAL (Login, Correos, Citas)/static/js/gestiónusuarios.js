@@ -53,7 +53,6 @@ document.addEventListener("DOMContentLoaded", () => {
                         nombre: nuevoNombre,
                         correo: nuevoCorreo,
                         telefono: nuevoTelefono,
-                        rol: nuevoRol
 
                     })
                 })

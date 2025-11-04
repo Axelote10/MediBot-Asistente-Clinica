@@ -168,9 +168,9 @@
   </header>
 
   <nav>
-    <a href="{{ url_for('principal') }}">Inicio</a>
-    <a href="{{ url_for('quienes_somos') }}">¿Quiénes somos?</a>
-    <a href="{{ url_for('login') }}" style="float:right; margin-right: 20px; font-weight:bold;">🔐 Personal</a>
+    <a href="{{ url_for('main_bp.principal') }}">Inicio</a>
+    <a href="{{ url_for('main_bp.quienes_somos') }}">¿Quiénes somos?</a>
+    <a href="{{ url_for('main_bp.login') }}" style="float:right; margin-right: 20px; font-weight:bold;">🔐 Personal</a>
 
 
   </nav>
@@ -182,11 +182,11 @@
       <h2>Prueba Nuestro Asistente Virtual</h2>
       <div class="pregunta-box">
         <input type="text" placeholder="Haz una Pregunta">
-        <a href="{{ url_for('chatbot') }}"></a>
+        <a href="{{ url_for('main_bp.chatbot') }}"></a>
         <button>Enviar</button>
       </div>
       <div class="sugerencias">
-        <a href="{{ url_for('chatbot') }}"></a>
+        <a href="{{ url_for('main_bp.chatbot') }}"></a>
         <button>¿Cómo puedo saber si mi bebé está creciendo adecuadamente?</button>
         <button>¿Cuáles son las vacunas obligatorias y a qué edad se aplican?</button>
         <button>¿Cómo tratar la tos y el resfriado en un niño pequeño?</button>

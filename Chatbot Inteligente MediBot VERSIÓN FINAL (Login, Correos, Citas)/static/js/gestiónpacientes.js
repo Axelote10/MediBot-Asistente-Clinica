@@ -16,6 +16,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const fechaNacimientoMostrada = paciente.fecha_nacimiento || 'N/A';
             
             fila.innerHTML = `
+                <td>${paciente.id_paciente}</td>
                 <td>${paciente.nombre || ''} ${paciente.apellido || ''}</td>
                 <td>${fechaNacimientoMostrada}</td>
                 <td>${paciente.direccion || 'N/A'}</td>

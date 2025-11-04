@@ -11,17 +11,17 @@
   <div class="layout-container">
 
       <div class="barra-lateral">
-          <a href="{{ url_for('gestión_pacientes') }}" class="boton-link"> Gestión de pacientes</a>
-          <a href="{{ url_for('gestion_medicos') }}" class="boton-link">Gestión de Médicos</a>
-          <a href="{{ url_for('gestion_usuarios') }}" class="boton-link">Gestión de Usuarios</a>
-          <a href="{{ url_for('alta_usuarios') }}" class="boton-link">Alta de Usuarios</a>
+          <a href="{{ url_for('main_bp.gestión_pacientes') }}" class="boton-link"> Gestión de Pacientes</a>
+          <a href="{{ url_for('main_bp.gestion_medicos') }}" class="boton-link">Gestión de Médicos</a>
+          <a href="{{ url_for('main_bp.gestion_usuarios') }}" class="boton-link">Gestión de Usuarios</a>
+          <a href="{{ url_for('main_bp.alta_usuarios') }}" class="boton-link">Alta de Usuarios</a>
           </div>
 
       <div class="contenido-principal container"> 
           <h1>Gestión de Citas</h1>
 
           <div class="controles-superiores">
-              <a href="{{ url_for('principal') }}" class="boton-link">← Volver al inicio</a>
+              <a href="{{ url_for('main_bp.principal') }}" class="boton-link">← Volver al inicio</a>
               <input type="text" id="buscar" placeholder="Buscar paciente por nombre..." />
           </div>
           
@@ -29,6 +29,7 @@
             <thead>
               <tr>
                 <th>Nombre</th>
+                <th>Correo</th>
                 <th>ID Médico</th>
                 <th>Fecha y Hora</th>
                 <th>Motivo</th>

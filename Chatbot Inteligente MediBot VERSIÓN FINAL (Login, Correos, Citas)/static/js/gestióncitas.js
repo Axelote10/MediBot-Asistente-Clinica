@@ -13,6 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       fila.innerHTML = `
         <td>${nombreCompleto}</td>
+        <td>${cita.correo}</td>
         <td>${cita.id_medico}</td> <td>${fechaHora}</td>
         <td>${cita.motivo}</td>
         <td>${cita.estado || 'Sin estado'}</td>

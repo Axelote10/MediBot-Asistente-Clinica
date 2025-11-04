@@ -13,6 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const idAccion = medico.id_usuario; 
             
             fila.innerHTML = `
+                <td>${medico.id_medico}</td>
                 <td>${medico.nombre || ''} ${medico.apellido || ''}</td>
                 <td>${medico.especialidad || 'N/A'}</td>
                 <td>${medico.horario_disponible || 'N/A'}</td>

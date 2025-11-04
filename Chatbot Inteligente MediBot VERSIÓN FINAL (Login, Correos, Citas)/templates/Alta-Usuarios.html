@@ -11,16 +11,16 @@
     <div class="layout-container">
 
         <div class="barra-lateral">
-            <a href="{{ url_for('gestion_citas') }}" class="boton-link">Gestión de Citas</a>
-            <a href="{{ url_for('gestión_pacientes') }}" class="boton-link">Gestión de Pacientes</a>
-            <a href="{{ url_for('gestion_medicos') }}" class="boton-link">Gestión de Médicos</a>
-            <a href="{{ url_for('gestion_usuarios') }}" class="boton-link">Gestión de Usuarios</a>
+            <a href="{{ url_for('main_bp.gestion_citas') }}" class="boton-link">Gestión de Citas</a>
+            <a href="{{ url_for('main_bp.gestión_pacientes') }}" class="boton-link">Gestión de Pacientes</a>
+            <a href="{{ url_for('main_bp.gestion_medicos') }}" class="boton-link">Gestión de Médicos</a>
+            <a href="{{ url_for('main_bp.gestion_usuarios') }}" class="boton-link">Gestión de Usuarios</a>
              </div>
 
         <div class="contenido-principal container">
             <h1>Alta de Usuarios</h1>
 
-            <a href="{{ url_for('principal') }}" class="boton-link">← Volver al Inicio</a>
+            <a href="{{ url_for('main_bp.principal') }}" class="boton-link">← Volver al Inicio</a>
 
             <form id="formulario-usuario">
                 <h2>Datos Comunes</h2>
