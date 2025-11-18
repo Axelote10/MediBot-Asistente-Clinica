@@ -5,7 +5,7 @@
 from flask import (
     Blueprint, render_template, request, redirect, url_for, session, jsonify
 )
-import database as db  # Importa tu módulo de base de datos
+import database as db  # Importa módulo de base de datos
 
 # Definimos el Blueprint
 # Le decimos dónde están los templates (HTML) y static (CSS/JS)
@@ -20,20 +20,26 @@ def login():
     if request.method == 'POST':
         correo = request.form.get('correo')
         password = request.form.get('password')
-
         try:
-            # 🟢 Llama a la función de la base de datos
+            # 1. Validar usuario y obtener rol
             usuario = db.get_user_for_login(correo, password)
             
             if usuario:
-                rol_usuario = usuario['rol']
-                if rol_usuario == 'Médico' or rol_usuario == 'Administrador':
+                # 2. Obtener lista de permisos
+                permisos_usuario = db.get_permissions_for_user(usuario['id_usuario'])
+                
+                # 3. MODIFICADO: Comprobar si tiene el permiso de acceso
+                if 'ACCESO_PANEL_ADMIN' in permisos_usuario:
+                    # PERMISO CONCEDIDO: Guardar todo en la sesión
                     session['user_id'] = usuario['id_usuario']
                     session['nombre'] = usuario['nombre']
-                    session['rol'] = usuario['rol']
+                    session['rol'] = usuario['nombre_rol'] # Guardamos el nombre del rol
+                    session['permisos'] = permisos_usuario # Guardamos la LISTA de permisos
+                    
                     return redirect(url_for('main_bp.gestion_citas')) 
                 else:
-                    return render_template('login.html', error='Acceso denegado. Esta sección es solo para personal autorizado.')
+                    # ❌ ROL DENEGADO (Ej. un Paciente que no tiene 'ACCESO_PANEL_ADMIN')
+                    return render_template('login.html', error='Acceso denegado. No tienes permisos para esta sección.')
             else:
                 return render_template('login.html', error='Credenciales inválidas')
         

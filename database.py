@@ -20,7 +20,7 @@ def get_db_connection():
 # --- FUNCIONES DE LOGIN Y PRUEBA ---
 
 def get_user_for_login(correo, password):
-    """Verifica las credenciales de un usuario y devuelve sus datos si son correctos."""
+    """Verifica credenciales y devuelve datos del usuario, incluyendo id_rol."""
     conn = None
     cursor = None
     try:
@@ -29,11 +29,46 @@ def get_user_for_login(correo, password):
             raise Exception("No se pudo conectar a la base de datos")
         
         cursor = conn.cursor(dictionary=True)
+        # MODIFICADO: Ahora seleccionamos id_rol y nombre_rol
         cursor.execute(
-            "SELECT id_usuario, nombre, rol FROM usuarios WHERE correo = %s AND contraseña = %s",
+            """
+            SELECT u.id_usuario, u.nombre, u.id_rol, r.nombre_rol 
+            FROM usuarios u
+            JOIN roles r ON u.id_rol = r.id_rol
+            WHERE u.correo = %s AND u.contraseña = %s
+            """,
             (correo, password)
         )
         return cursor.fetchone()
+    finally:
+        if cursor: cursor.close()
+        if conn and conn.is_connected(): conn.close()
+
+def get_permissions_for_user(id_usuario):
+    """Obtiene una lista de todos los permisos (como strings) para un usuario."""
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        if conn is None:
+            raise Exception("No se pudo conectar a la base de datos")
+        
+        cursor = conn.cursor()
+        # NUEVA FUNCIÓN: Obtiene permisos uniéndose a través de las 4 tablas
+        cursor.execute(
+            """
+            SELECT p.nombre_permiso
+            FROM permisos p
+            JOIN rol_permiso rp ON p.id_permiso = rp.id_permiso
+            JOIN roles r ON rp.id_rol = r.id_rol
+            JOIN usuarios u ON r.id_rol = u.id_rol
+            WHERE u.id_usuario = %s
+            """,
+            (id_usuario,)
+        )
+        # Convertir la lista de tuplas (ej. [('GESTIONAR_CITAS',), ...]) a una lista simple
+        permisos = [row[0] for row in cursor.fetchall()]
+        return permisos
     finally:
         if cursor: cursor.close()
         if conn and conn.is_connected(): conn.close()
@@ -122,7 +157,8 @@ def get_all_pacientes():
                 p.id_paciente, p.apellido, p.fecha_nacimiento, p.direccion, p.telefono
             FROM pacientes p
             JOIN usuarios u ON p.id_usuario = u.id_usuario
-            WHERE u.rol = 'Paciente'
+            JOIN roles r ON u.id_rol = r.id_rol
+            WHERE r.nombre_rol = 'Paciente'
             ORDER BY u.nombre
         """)
         pacientes = cursor.fetchall()
@@ -150,7 +186,8 @@ def get_all_medicos():
                 m.id_medico, m.apellido, m.especialidad, m.horario_disponible, m.telefono
             FROM medicos m
             JOIN usuarios u ON m.id_usuario = u.id_usuario
-            WHERE u.rol = 'Médico'
+            JOIN roles r ON u.id_rol = r.id_rol
+            WHERE r.nombre_rol = 'Médico'
             ORDER BY u.nombre, m.apellido
         """)
         return cursor.fetchall()
@@ -168,8 +205,26 @@ def get_all_usuarios():
             raise Exception("No se pudo conectar a la base de datos")
 
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT id_usuario, nombre, correo, telefono, rol FROM usuarios u ORDER BY u.nombre")
+        
+        # 🟢 CORRECCIÓN: Usamos JOIN para obtener el nombre del rol desde la tabla 'roles'
+        #    y lo renombramos como 'rol' para que el frontend lo entienda.
+        cursor.execute("""
+            SELECT 
+                u.id_usuario, 
+                u.nombre, 
+                u.correo, 
+                u.telefono, 
+                r.nombre_rol AS rol 
+            FROM usuarios u
+            LEFT JOIN roles r ON u.id_rol = r.id_rol
+            ORDER BY u.nombre
+        """)
         return cursor.fetchall()
+
+    except Exception as e:
+        # Es buena práctica imprimir el error en el servidor para depurar
+        print(f"Error en get_all_usuarios: {e}") 
+        return None # O relanzar la excepción: raise e
     finally:
         if cursor: cursor.close()
         if conn and conn.is_connected(): conn.close()
@@ -265,7 +320,8 @@ def create_new_user(data):
     correo = data.get('correo')
     contraseña = data.get('contraseña')
     telefono = data.get('telefono')
-    
+    rol_string = data.get('rol') # Ej: 'Paciente', 'Médico'
+
     try:
         conn = get_db_connection()
         if conn is None:
@@ -274,19 +330,21 @@ def create_new_user(data):
         cursor = conn.cursor(dictionary=True)
 
         # 1. Verificar si el correo ya existe
-        cursor.execute("SELECT id_usuario FROM usuarios WHERE correo = %s", (correo,))
-        if cursor.fetchone():
-            raise Exception("El correo electrónico ya está registrado.") # 409
+        cursor.execute("SELECT id_rol FROM roles WHERE nombre_rol = %s", (rol_string,))
+        rol_obj = cursor.fetchone()
+        if not rol_obj:
+            raise Exception(f"El rol '{rol_string}' no es válido.")
+        id_rol_nuevo = rol_obj['id_rol']
 
         # 2. Insertar en la tabla 'usuarios'
         cursor.execute(
-            "INSERT INTO usuarios (nombre, correo, contraseña, telefono, rol) VALUES (%s, %s, %s, %s, %s)",
-            (nombre, correo, contraseña, telefono, rol)
+            "INSERT INTO usuarios (nombre, correo, contraseña, telefono, id_rol) VALUES (%s, %s, %s, %s, %s)",
+            (nombre, correo, contraseña, telefono, id_rol_nuevo)
         )
         id_usuario_nuevo = cursor.lastrowid
         
         # 3. Insertar en tabla específica según el rol
-        if rol == 'Paciente':
+        if rol_string == 'Paciente':
             apellido = data.get('apellido')
             fecha_nacimiento = data.get('fecha_nacimiento')
             direccion = data.get('direccion')
@@ -294,7 +352,7 @@ def create_new_user(data):
                 "INSERT INTO pacientes (id_usuario, apellido, fecha_nacimiento, direccion, telefono) VALUES (%s, %s, %s, %s, %s)",
                 (id_usuario_nuevo, apellido, fecha_nacimiento, direccion, telefono)
             )
-        elif rol == 'Médico':
+        elif rol_string == 'Médico':
             apellido = data.get('apellido')
             especialidad = data.get('especialidad')
             horario_disponible = data.get('horario_disponible')
@@ -334,14 +392,26 @@ def create_new_paciente_from_chat(data):
         
         cursor = conn.cursor(dictionary=True)
 
-        # 1. Insertar en la tabla 'usuarios'
+        # 1. Obtener el ID del rol 'Paciente'
+        cursor.execute("SELECT id_rol FROM roles WHERE nombre_rol = 'Paciente'")
+        rol_data = cursor.fetchone()
+        
+        if not rol_data:
+            # Fallback de seguridad: si no encuentra el rol, asumimos ID 1 (o lanzamos error)
+            # Asegúrate de que tu tabla 'roles' tenga el rol 'Paciente'
+            raise Exception("Error interno: El rol 'Paciente' no está definido en la base de datos.")
+            
+        id_rol_paciente = rol_data['id_rol']
+
+        # 2. Insertar en la tabla 'usuarios' USANDO id_rol
+        # (Ya no usamos la columna 'rol', ahora es 'id_rol')
         cursor.execute(
-            "INSERT INTO usuarios (nombre, correo, contraseña, rol) VALUES (%s, %s, %s, 'Paciente')",
-            (nombre, correo, 'paciente123') # Contraseña temporal
+            "INSERT INTO usuarios (nombre, correo, contraseña, id_rol) VALUES (%s, %s, %s, %s)",
+            (nombre, correo, 'paciente123', id_rol_paciente) # Contraseña temporal
         )
         id_usuario_nuevo = cursor.lastrowid
 
-        # 2. Insertar en la tabla 'pacientes'
+        # 3. Insertar en la tabla 'pacientes' (Esto se queda igual)
         cursor.execute(
             """INSERT INTO pacientes (id_usuario, apellido, fecha_nacimiento, direccion, telefono) 
                VALUES (%s, %s, %s, %s, %s)""",
@@ -420,18 +490,25 @@ def update_usuario(id_usuario, data):
     
     try:
         conn = get_db_connection()
-        if conn is None:
-            raise Exception("No se pudo conectar a la base de datos")
-            
+        if conn is None: raise Exception("No se pudo conectar a la base de datos")
         cursor = conn.cursor(dictionary=True)
-        # 1. Obtener ROL
-        cursor.execute("SELECT rol FROM usuarios WHERE id_usuario = %s", (id_usuario,))
+        
+        # Usamos JOIN para obtener el nombre del rol desde la tabla 'roles'
+        #    ya que la columna 'rol' en 'usuarios' ya no existe.
+        cursor.execute("""
+            SELECT r.nombre_rol as rol 
+            FROM usuarios u 
+            JOIN roles r ON u.id_rol = r.id_rol 
+            WHERE u.id_usuario = %s
+        """, (id_usuario,))
         usuario = cursor.fetchone()
+        
         if not usuario:
-            raise Exception("Usuario no encontrado") # 404
+            raise Exception("Usuario no encontrado")
+        
         rol_actual = usuario['rol']
 
-        # 2. Actualizar 'usuarios'
+        # 2. Actualizar 'usuarios' (Sin columna rol, sin check de rowcount)
         cursor.execute(
             "UPDATE usuarios SET nombre = %s, correo = %s, telefono = %s WHERE id_usuario = %s",
             (nombre, correo, telefono, id_usuario)
@@ -445,10 +522,11 @@ def update_usuario(id_usuario, data):
         
         conn.commit()
         return True
+
     except mysql.connector.Error as db_err:
         if conn: conn.rollback()
-        if db_err.errno == 1062: # Correo duplicado
-            raise Exception("El correo electrónico ya está en uso por otro usuario.") # 409
+        if db_err.errno == 1062:
+            raise Exception("El correo electrónico ya está en uso por otro usuario.")
         raise db_err
     except Exception as e:
         if conn: conn.rollback()
@@ -458,7 +536,6 @@ def update_usuario(id_usuario, data):
         if conn and conn.is_connected(): conn.close()
 
 def update_paciente(id_usuario, data):
-    """Actualiza un paciente y su usuario asociado."""
     conn = None
     cursor = None
     nombre = data.get('nombre')
@@ -469,21 +546,25 @@ def update_paciente(id_usuario, data):
     
     try:
         conn = get_db_connection()
-        if conn is None:
-            raise Exception("No se pudo conectar a la base de datos")
-            
+        if conn is None: raise Exception("No DB")
         cursor = conn.cursor()
-
-        #Verificación de existencia primero
-        cursor.execute("SELECT id_usuario FROM usuarios WHERE id_usuario = %s AND rol = 'Paciente'", (id_usuario,))
-        if not cursor.fetchone():
-            raise Exception("Paciente no encontrado") # 404
         
-        # 1. Actualizar 'usuarios'
+        # Validar rol usando JOIN con la tabla 'roles'
+        cursor.execute("""
+            SELECT u.id_usuario 
+            FROM usuarios u 
+            JOIN roles r ON u.id_rol = r.id_rol 
+            WHERE u.id_usuario = %s AND r.nombre_rol = 'Paciente'
+        """, (id_usuario,))
+        
+        if not cursor.fetchone():
+            raise Exception("Paciente no encontrado")
+
+        # 2. Actualizar 'usuarios'
         cursor.execute("UPDATE usuarios SET nombre = %s, telefono = %s WHERE id_usuario = %s", 
                        (nombre, telefono, id_usuario))
 
-        # 2. Actualizar 'pacientes'
+        # 3. Actualizar 'pacientes'
         cursor.execute(
             "UPDATE pacientes SET apellido = %s, fecha_nacimiento = %s, direccion = %s, telefono = %s WHERE id_usuario = %s",
             (apellido, fecha_nacimiento, direccion, telefono, id_usuario)
@@ -498,7 +579,6 @@ def update_paciente(id_usuario, data):
         if conn and conn.is_connected(): conn.close()
 
 def update_medico(id_usuario, data):
-    """Actualiza un médico y su usuario asociado."""
     conn = None
     cursor = None
     nombre = data.get('nombre')
@@ -509,21 +589,25 @@ def update_medico(id_usuario, data):
 
     try:
         conn = get_db_connection()
-        if conn is None:
-            raise Exception("No se pudo conectar a la base de datos")
-            
+        if conn is None: raise Exception("No DB")
         cursor = conn.cursor()
 
-        #Verificación de existencia primero
-        cursor.execute("SELECT id_usuario FROM usuarios WHERE id_usuario = %s AND rol = 'Médico'", (id_usuario,))
+        # Validar rol usando JOIN con la tabla 'roles'
+        cursor.execute("""
+            SELECT u.id_usuario 
+            FROM usuarios u 
+            JOIN roles r ON u.id_rol = r.id_rol 
+            WHERE u.id_usuario = %s AND r.nombre_rol = 'Médico'
+        """, (id_usuario,))
+        
         if not cursor.fetchone():
-            raise Exception("Médico no encontrado") # 404
+            raise Exception("Médico no encontrado")
 
-        # 1. Actualizar 'usuarios'
-        cursor.execute("UPDATE usuarios SET nombre = %s, telefono = %s WHERE id_usuario = %s AND rol = 'Médico'", 
+        # 2. Actualizar 'usuarios'
+        cursor.execute("UPDATE usuarios SET nombre = %s, telefono = %s WHERE id_usuario = %s", 
                        (nombre, telefono, id_usuario))
        
-        # 2. Actualizar 'medicos'
+        # 3. Actualizar 'medicos'
         cursor.execute(
             "UPDATE medicos SET apellido = %s, especialidad = %s, horario_disponible = %s, telefono = %s WHERE id_usuario = %s",
             (apellido, especialidad, horario_disponible, telefono, id_usuario)

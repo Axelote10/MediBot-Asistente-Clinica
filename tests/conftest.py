@@ -3,56 +3,68 @@ import pytest
 import sys
 import os
 
-# Añadir la carpeta raíz del proyecto al path de Python
-# Esto permite que pytest encuentre 'app.py', 'database.py', etc.
+# Añadir la carpeta raíz al path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from app import app as flask_app # Importa tu 'app' principal
-import database as db # Importa tu módulo de base de datos
+from app import app as flask_app
+import database as db
 
 @pytest.fixture
 def app():
-    """Crea y configura una nueva instancia de la app para cada prueba."""
     flask_app.config.update({
         "TESTING": True,
+        "SECRET_KEY": "test_secret_key" # Necesario para las sesiones
     })
-    # Aquí podrías reconfigurar la DB para usar una DB de prueba si quisieras
     yield flask_app
 
 @pytest.fixture
 def client(app):
-    """Un cliente de pruebas para simular peticiones HTTP."""
     return app.test_client()
 
 @pytest.fixture(autouse=True)
 def setup_teardown_db():
-    """Limpia la base de datos ANTES y DESPUÉS de cada prueba."""
-    # --- CÓDIGO DE SETUP (ANTES DE LA PRUEBA) ---
-    # Limpiamos cualquier usuario de prueba que se haya quedado
-    try:
-        conn = db.get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("DELETE FROM usuarios WHERE correo LIKE 'test_user_valido@example.com'")
-        cursor.execute("DELETE FROM usuarios WHERE correo LIKE 'test_user_invalido@example.com'")
-        conn.commit()
-    except Exception as e:
-        print(f"Error en setup de DB: {e}")
-    finally:
-        if 'cursor' in locals() and cursor: cursor.close()
-        if 'conn' in locals() and conn: conn.close()
+    """Prepara la DB con un Admin de prueba y limpia después."""
     
-    yield # Aquí es donde se ejecuta la prueba
+    # Lista de correos que usaremos en las pruebas
+    test_emails = [
+        'admin_test@example.com',       # El admin para loguearse
+        'test_user_valido@example.com',
+        'test_user_invalido@example.com',
+        'paciente_nuevo@test.com',
+        'test_registro@test.com',
+        'test_cita_conflict@test.com',
+        'test_cita_cancel@test.com'
+    ]
 
-    # --- CÓDIGO DE TEARDOWN (DESPUÉS DE LA PRUEBA) ---
-    # Limpiamos de nuevo para dejar la DB limpia
+    def clean():
+        try:
+            conn = db.get_db_connection()
+            cursor = conn.cursor()
+            for email in test_emails:
+                cursor.execute("DELETE FROM usuarios WHERE correo = %s", (email,))
+            conn.commit()
+            conn.close()
+        except Exception as e:
+            print(f"Error limpiando DB: {e}")
+
+    # 1. Limpieza inicial
+    clean()
+
+    # 2. Crear el Usuario Administrador para las pruebas
     try:
         conn = db.get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("DELETE FROM usuarios WHERE correo LIKE 'test_user_valido@example.com'")
-        cursor.execute("DELETE FROM usuarios WHERE correo LIKE 'test_user_invalido@example.com'")
+        # Asumimos que id_rol=3 es Administrador. Ajusta si es diferente en tu DB.
+        cursor.execute("""
+            INSERT INTO usuarios (nombre, correo, contraseña, telefono, id_rol) 
+            VALUES (%s, %s, %s, %s, 3)
+        """, ('Admin Test', 'admin_test@example.com', 'admin123', '0000000000'))
         conn.commit()
+        conn.close()
     except Exception as e:
-        print(f"Error en teardown de DB: {e}")
-    finally:
-        if 'cursor' in locals() and cursor: cursor.close()
-        if 'conn' in locals() and conn: conn.close()
+        print(f"Error creando admin de prueba: {e}")
+
+    yield # Ejecutar la prueba
+
+    # 3. Limpieza final
+    clean()

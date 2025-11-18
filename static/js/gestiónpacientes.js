@@ -38,12 +38,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 const id = e.target.dataset.id;
                 const paciente = pacientesData[index];
 
-                // 🟢 CORRECCIÓN: Usar la fecha original del backend para el prompt
+                // CORRECCIÓN: Usar la fecha original del backend para el prompt
                 const fechaNacimientoDB = paciente.fecha_nacimiento || ''; 
 
                 const nuevoNombre = prompt("Editar Nombre:", paciente.nombre || '');
                 const nuevoApellido = prompt("Editar Apellido:", paciente.apellido || '');
-                // 🟢 Usamos la variable correcta para el valor por defecto del prompt
+                // Usamos la variable correcta para el valor por defecto del prompt
                 const nuevaFechaNacimiento = prompt("Editar Fecha de Nacimiento (YYYY-MM-DD):", fechaNacimientoDB);
                 const nuevaDireccion = prompt("Editar Dirección:", paciente.direccion || '');
                 const nuevoTelefono = prompt("Editar Teléfono:", paciente.telefono || '');

@@ -28,7 +28,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll(".editar").forEach(boton => {
       boton.addEventListener("click", (e) => {
         const index = e.target.dataset.index;
-        const cita = citasData[index];
+        const cita = citasData[index]; 
 
         const nuevoIdMedico = prompt("Editar ID de Médico:", cita.id_medico);
         const nuevaFecha = prompt("Editar fecha (YYYY-MM-DD):", cita.fecha_cita);
@@ -52,12 +52,24 @@ document.addEventListener("DOMContentLoaded", () => {
             estado: nuevoEstado
           })
         })
-        .then(res => res.json())
+        //
+        .then(res => {
+            if (!res.ok) {
+                // Si el servidor devuelve error (ej. 409 Conflict), leemos el mensaje y lanzamos error
+                return res.json().then(errData => {
+                    throw new Error(errData.error || "Error desconocido al actualizar");
+                });
+            }
+            return res.json(); // Si todo salió bien (200 OK)
+        })
         .then(() => {
           alert("✅ Cita editada correctamente");
           location.reload();
         })
-        .catch(err => alert("❌ Error al editar cita"));
+        .catch(err => {
+            // Aquí atrapamos el error y mostramos el mensaje del backend (ej: "Ya hay otra cita...")
+            alert("❌ Error: " + err.message);
+        });
       });
     });
 

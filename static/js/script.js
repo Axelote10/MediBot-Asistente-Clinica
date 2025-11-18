@@ -30,7 +30,7 @@ function sendMessage() {
     addMessage(message, 'user');
     userInput.value = "";
 
-    // ** LÓGICA NUEVA: Comprobar si estamos en medio de un registro **
+    // ** LÓGICA para Comprobar si estamos en medio de un registro **
     if (estadoConversacion === 'registrando') {
         const datosRegistro = message.split(',');
         if (datosRegistro.length < 4) {
