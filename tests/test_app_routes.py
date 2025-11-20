@@ -197,8 +197,129 @@ def test_chatbot_cancelar_cita_exitoso(client):
     assert 'message' in json_data
     assert 'cancelada correctamente' in json_data['message']
 
+# --- Pruebas CRUD: Pacientes (Caso 13 y 14) ---
+def test_editar_paciente_exito(client):
+    """
+    Caso 13: Editar Paciente (Éxito)
+    Estrategia: Creamos un paciente temporal, obtenemos su ID y luego lo editamos.
+    """
+    login_admin(client) # Requiere permisos
 
+    # 1. Setup: Crear un paciente para editar
+    paciente_data = {
+        "nombre": "Paciente Original",
+        "correo": "paciente_edit@test.com",
+        "contraseña": "123",
+        "telefono": "0000000000",
+        "rol": "Paciente",
+        "apellido": "Test",
+        "fecha_nacimiento": "2000-01-01",
+        "direccion": "Dir Original"
+    }
+    # Creamos y obtenemos el ID real
+    id_creado = db.create_new_user(paciente_data)
+
+    # 2. Acción: Editar
+    datos_nuevos = {
+        "nombre": "Carlos",
+        "apellido": "Ramírez",
+        "telefono": "8112345678",
+        "direccion": "Calle Falsa 123",
+        "fecha_nacimiento": "1995-05-05" # Importante enviar todos los campos requeridos por update_paciente
+    }
     
-# --- Pruebas de Edición y Eliminación (a añadir) ---
-# Aquí puedes añadir más pruebas para las rutas PUT y DELETE
-# por ejemplo: test_editar_paciente_no_encontrado(client), etc.
+    response = client.put(f'/api/paciente/{id_creado}', json=datos_nuevos)
+
+    # 3. Verificación
+    assert response.status_code == 200
+    assert response.get_json()['message'] == 'Paciente actualizado correctamente'
+
+
+def test_eliminar_paciente_exito(client):
+    """
+    Caso 14: Eliminar Paciente (Éxito)
+    Estrategia: Crear un paciente temporal y luego borrarlo.
+    """
+    login_admin(client)
+
+    # 1. Setup
+    paciente_data = {
+        "nombre": "Paciente Borrar",
+        "correo": "paciente_del@test.com",
+        "contraseña": "123",
+        "telefono": "111",
+        "rol": "Paciente",
+        "apellido": "Test",
+        "fecha_nacimiento": "2000-01-01",
+        "direccion": "X"
+    }
+    id_creado = db.create_new_user(paciente_data)
+
+    # 2. Acción: Eliminar
+    response = client.delete(f'/api/paciente/{id_creado}')
+
+    # 3. Verificación
+    assert response.status_code == 200
+    assert 'eliminados' in response.get_json()['message']
+
+# --- Pruebas CRUD: Médicos (Caso 15 y 16) ---
+
+def test_editar_medico_exito(client):
+    """
+    Caso 15: Editar Médico (Éxito)
+    """
+    login_admin(client)
+
+    # 1. Setup: Crear médico
+    medico_data = {
+        "nombre": "Dr Original",
+        "correo": "medico_edit@test.com",
+        "contraseña": "123",
+        "telefono": "555",
+        "rol": "Médico",
+        "apellido": "Pérez",
+        "especialidad": "General",
+        "horario_disponible": "Mañanas"
+    }
+    id_creado = db.create_new_user(medico_data)
+
+    # 2. Acción: Editar
+    datos_nuevos = {
+        "nombre": "Dr. Juan",
+        "apellido": "Pérez",
+        "telefono": "8181818181",
+        "especialidad": "Pediatría General",
+        "horario_disponible": "Lunes a Viernes 9:00-17:00"
+    }
+
+    response = client.put(f'/api/medico/{id_creado}', json=datos_nuevos)
+
+    # 3. Verificación
+    assert response.status_code == 200
+    assert response.get_json()['message'] == 'Médico actualizado correctamente'
+
+def test_eliminar_medico_exito(client):
+    """
+    Caso 16: Eliminar Médico (Éxito)
+    """
+    login_admin(client)
+
+    # 1. Setup
+    medico_data = {
+        "nombre": "Dr Borrar",
+        "correo": "medico_del@test.com",
+        "contraseña": "123",
+        "telefono": "666",
+        "rol": "Médico",
+        "apellido": "X",
+        "especialidad": "X",
+        "horario_disponible": "X"
+    }
+    id_creado = db.create_new_user(medico_data)
+
+    # 2. Acción: Eliminar
+    response = client.delete(f'/api/medico/{id_creado}')
+
+    # 3. Verificación
+    assert response.status_code == 200
+    assert 'eliminados' in response.get_json()['message']

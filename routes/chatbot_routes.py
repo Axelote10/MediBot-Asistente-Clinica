@@ -1,7 +1,7 @@
 # routes/chatbot_routes.py
 from flask import Blueprint, jsonify, request, session
-import database as db  # Importa tu módulo de base de datos
-import config          # Importa tus claves secretas
+import database as db  # Importa nuestro módulo de base de datos
+import config          # Importa nuestras claves secretas
 import google.generativeai as genai
 
 # Importaciones para el correo
@@ -140,7 +140,7 @@ def preguntar():
         mensaje_bot = respuesta.text.strip()
         
         # Guardar chat en segundo plano (sin esperar a la DB para responder)
-        # 🟢 Usamos la función de la base de datos
+        # Usamos la función de la base de datos
         db.save_chat_message(session.get('user_id'), mensaje_usuario, mensaje_bot) 
         
         return jsonify({'respuesta': mensaje_bot})
@@ -161,7 +161,7 @@ def chatbot_agendar_cita():
         paciente_data = db.find_patient_by_email(correo_paciente)
 
         if not paciente_data:
-            # 🛑 Si no existe, pedir registro
+            # Si no existe, pedir registro
             return jsonify({
                 'accion_requerida': 'registrar_paciente', 
                 'mensaje': 'No encontramos a ningún paciente con ese correo. Por favor, completa el registro.'

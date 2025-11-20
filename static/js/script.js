@@ -1,5 +1,5 @@
 // ==================================================================
-// ** NUEVO: Variables para manejar el estado de la conversación **
+// Variables para manejar el estado de la conversación
 // ==================================================================
 let estadoConversacion = 'inicio'; // Puede ser 'inicio' o 'registrando'
 let datosCitaTemporal = {}; // Guarda los datos de la cita mientras se registra al paciente
@@ -19,7 +19,7 @@ function guardarMensaje(mensaje_usuario, mensaje_bot) {
 }
 
 // ==================================================================
-// ** MODIFICADO: La función sendMessage ahora es más inteligente **
+// La función sendMessage ahora es más inteligente
 // ==================================================================
 function sendMessage() {
     const userInput = document.getElementById('user-input');
@@ -30,7 +30,7 @@ function sendMessage() {
     addMessage(message, 'user');
     userInput.value = "";
 
-    // ** LÓGICA para Comprobar si estamos en medio de un registro **
+    // LÓGICA para Comprobar si estamos en medio de un registro
     if (estadoConversacion === 'registrando') {
         const datosRegistro = message.split(',');
         if (datosRegistro.length < 4) {
@@ -115,7 +115,7 @@ function closeChat() {
 }
 
 // ==================================================================
-// ** MODIFICADO: La función scheduleAppointment ahora cambia el estado **
+// La función scheduleAppointment ahora cambia el estado 
 // ==================================================================
 function scheduleAppointment(date, time, nombrePaciente, correoPaciente, motivo) {
     const appointmentData = {
@@ -152,7 +152,7 @@ function scheduleAppointment(date, time, nombrePaciente, correoPaciente, motivo)
 }
 
 // ==================================================================
-// ** NUEVO: Función para registrar al paciente y luego agendar la cita **
+// Función para registrar al paciente y luego agendar la cita **
 // ==================================================================
 function registrarYAgendar(datosRegistro) {
     const nombreCompleto = datosCitaTemporal.nombre_paciente;

@@ -1,6 +1,6 @@
 # database.py
 import mysql.connector
-import config  # Importa la configuración de config.py
+import config  # Importamos la configuración de config.py
 from datetime import datetime, time, date, timedelta
 
 # --- CONFIGURACIÓN DE CONEXIÓN ---
@@ -14,7 +14,6 @@ def get_db_connection():
         return conn
     except mysql.connector.Error as err:
         print(f"Error al conectar a la DB: {err}")
-        # En una aplicación real, esto se registraría en un log
         return None
 
 # --- FUNCIONES DE LOGIN Y PRUEBA ---
@@ -29,7 +28,7 @@ def get_user_for_login(correo, password):
             raise Exception("No se pudo conectar a la base de datos")
         
         cursor = conn.cursor(dictionary=True)
-        # MODIFICADO: Ahora seleccionamos id_rol y nombre_rol
+        # Ahora seleccionamos id_rol y nombre_rol
         cursor.execute(
             """
             SELECT u.id_usuario, u.nombre, u.id_rol, r.nombre_rol 
@@ -320,7 +319,7 @@ def create_new_user(data):
     correo = data.get('correo')
     contraseña = data.get('contraseña')
     telefono = data.get('telefono')
-    rol_string = data.get('rol') # Ej: 'Paciente', 'Médico'
+    rol_string = data.get('rol') # 'Paciente' o 'Médico'
 
     try:
         conn = get_db_connection()

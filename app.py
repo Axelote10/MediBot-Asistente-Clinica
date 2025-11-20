@@ -1,4 +1,4 @@
-# app.py (Versión Limpia)
+# app.py
 from flask import Flask
 from flask_cors import CORS
 import config
@@ -11,7 +11,7 @@ from routes.chatbot_routes import chatbot_bp
 # --- CONFIGURACIÓN DE LA APLICACIÓN ---
 app = Flask(__name__)
 CORS(app)
-app.secret_key = config.APP_SECRET_KEY # Deberías mover tu secret_key a config.py
+app.secret_key = config.APP_SECRET_KEY # Hay que mover nuestro secret_key a config.py
 
 # --- REGISTRAR LOS BLUEPRINTS ---
 app.register_blueprint(main_bp)
